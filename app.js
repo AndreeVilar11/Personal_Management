@@ -222,6 +222,11 @@ function render() {
     state.month.getFullYear() === now.getFullYear() && state.month.getMonth() === now.getMonth();
   $('#archived-banner').hidden = !isArchived();
   $('#drawer-recurring').hidden = !monthly;
+  // as despesas pessoais só existem no grupo Casa
+  document.querySelector('.filters [data-filter=mine]').hidden = !monthly;
+  if (!monthly && state.filter === 'mine') state.filter = 'all';
+  $('#mine-title').hidden = !monthly;
+  $('#mine-card').hidden = !monthly;
   showTab(state.tab);
   renderDrawer();
   renderBalance();
@@ -269,9 +274,9 @@ function renderSummary() {
       el('div', {}, el('span', {}, `Dividido · pago por ${m.name}`),
         el('strong', {}, fmt(sum(shared.filter((e) => !e.joint && e.paid_by === m.user_id)))))),
     el('div', {}, el('span', {}, 'Conta conjunta'), el('strong', {}, fmt(sum(shared.filter((e) => e.joint))))),
-    el('div', {}, el('span', {}, 'Pessoais no orçamento'), el('strong', {}, fmt(sum(budgetPersonal)))),
+    isDefaultGroup() ? el('div', {}, el('span', {}, 'Pessoais no orçamento'), el('strong', {}, fmt(sum(budgetPersonal)))) : null,
   ];
-  $('#summary').replaceChildren(...cards);
+  $('#summary').replaceChildren(...cards.filter(Boolean));
 }
 
 /** As tuas pessoais (só tu vês): total e divisão por categoria. */
@@ -550,6 +555,10 @@ function openExpense(e = null, defaultKind = 'split') {
   expForm.elements.spent_on.value = e?.spent_on ?? today();
   sel.value = e?.paid_by ?? state.user.id;
   expForm.elements.repeat.checked = false;
+  const allowPersonal = isDefaultGroup() || !!e?.personal;
+  expForm.querySelector('[data-kind=personal]').hidden = !allowPersonal;
+  expForm.querySelector('.seg').classList.toggle('two', !allowPersonal);
+  if (!allowPersonal && defaultKind === 'personal') defaultKind = 'split';
   setKind(e ? (e.personal ? 'personal' : e.joint ? 'joint' : 'split') : defaultKind);
   catTouched = !!e?.category_id;
   const sugg = e && !e.category_id ? state.suggest.get(normDesc(e.description)) : null;
