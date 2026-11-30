@@ -228,8 +228,9 @@ function render() {
   $('#archived-banner').hidden = !isArchived();
   $('#drawer-recurring').hidden = !monthly;
   // as despesas pessoais só existem no grupo Casa
-  document.querySelector('.filters [data-filter=mine]').hidden = !monthly;
-  if (!monthly && state.filter === 'mine') state.filter = 'all';
+  // fora da Casa tudo é partilhado: os filtros não acrescentam nada
+  document.querySelector('.filters').hidden = !monthly;
+  if (!monthly) state.filter = 'all';
   $('#mine-title').hidden = !monthly;
   $('#mine-card').hidden = !monthly;
   showTab(state.tab);
