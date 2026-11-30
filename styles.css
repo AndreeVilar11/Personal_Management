@@ -261,3 +261,27 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1
 #tab-budget .b-list { margin-top: 0; }
 
 .seg.two { grid-template-columns: repeat(2, 1fr); }
+
+/* MODO ESCURO — afinação (v6.4) */
+:root { --on-accent: #ffffff; --field: var(--bg); --seg-on: var(--surface); --sheet: var(--surface); }
+@media (prefers-color-scheme: dark) {
+  :root {
+    --line: #343b41;          /* contornos mais definidos (1,28 → 1,51:1) */
+    --on-accent: #062a26;     /* texto escuro sobre o verde-azulado claro (2,6 → 5,9:1) */
+    --accent: #3cc7b6;
+    --field: #22282c;         /* campos ligeiramente elevados, em vez de "buracos" escuros */
+    --seg-on: #2c343a;        /* opção selecionada visível (1,1 → 1,5:1) */
+    --sheet: #1d2226;         /* folhas um pouco acima do ecrã de fundo */
+  }
+}
+.btn.primary { color: var(--on-accent); }
+.fab { color: var(--on-accent); }
+.chip[aria-pressed="true"] { color: var(--on-accent); }
+input, select { background: var(--field); }
+.seg button[aria-pressed="true"] { background: var(--seg-on); }
+.sheet, .drawer { background: var(--sheet); }
+@media (prefers-color-scheme: dark) {
+  .fab { box-shadow: 0 6px 20px rgb(0 0 0 / .5); }
+  .seg button[aria-pressed="true"] { box-shadow: none; }
+  .bar-pace { opacity: .85; }
+}
