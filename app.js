@@ -56,6 +56,9 @@ const state = {
   queue: false,      // a classificar em sequência
   groups: [],        // [{id, name, is_default, archived_at}]
   allBalances: [],   // saldos de todos os grupos
+  budgets: [],       // limites do grupo atual [{id, category_id, amount}]
+  editingBudget: null,
+  filter: 'all',     // lista de despesas: all | shared | mine
   groupId: (() => { try { return localStorage.getItem('groupId'); } catch { return null; } })(),
 };
 const currentGroup = () => state.groups.find((g) => g.id === state.groupId);
@@ -156,7 +159,7 @@ async function refresh() {
     setQ = setQ.gte('settled_on', start).lt('settled_on', end);
   }
 
-  const [bal, exp, set, rec, cats, use, sug, unc] = await Promise.all([
+  const [bal, exp, set, rec, cats, use, sug, unc, bud] = await Promise.all([
     sb.from('group_balances').select('*'),
     expQ.order('spent_on', { ascending: false }).order('created_at', { ascending: false }),
     setQ,
@@ -166,7 +169,9 @@ async function refresh() {
     sb.from('category_suggestions').select('*'),
     sb.from('expenses').select('*').is('category_id', null)
       .order('spent_on', { ascending: false }).limit(200),
+    sb.from('budgets').select('*').eq('group_id', gid),
   ]);
+  state.budgets = bud.data ?? [];
   state.categories = cats.data ?? [];
   state.usage = new Map((use.data ?? []).map((u) => [u.category_id, u.n]));
   state.suggest = new Map((sug.data ?? []).map((s) => [s.key, s.category_id]));
@@ -190,6 +195,7 @@ function subscribe() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'settlements' }, later)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'categories' }, later)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'groups' }, later)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'budgets' }, later)
     .subscribe();
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 }
@@ -206,15 +212,15 @@ function render() {
   $('#next-month').disabled =
     state.month.getFullYear() === now.getFullYear() && state.month.getMonth() === now.getMonth();
   $('#archived-banner').hidden = !isArchived();
-  document.querySelector('.tab-btn[data-tab=recurring]').hidden = !monthly;
-  if (!monthly && state.tab === 'recurring') showTab('expenses'); else showTab(state.tab);
+  $('#drawer-recurring').hidden = !monthly;
+  showTab(state.tab);
   renderDrawer();
   renderBalance();
   renderSummary();
   renderList();
-  renderPersonal();
   renderUncategorized();
   renderRecurring();
+  renderBudget();
 }
 
 function renderBalance() {
@@ -255,10 +261,13 @@ function renderSummary() {
     el('div', {}, el('span', {}, 'Conta conjunta'), el('strong', {}, fmt(sum(shared.filter((e) => e.joint))))),
     el('div', {}, el('span', {}, 'Pessoais no orçamento'), el('strong', {}, fmt(sum(budgetPersonal)))),
   ];
+  const minePersonal = state.expenses.filter((e) => e.personal && isMine(e));
   $('#summary').replaceChildren(
     el('div', { class: 'total' }, el('span', {}, isDefaultGroup() ? 'Gasto da casa no mês' : 'Gasto total do grupo'),
       el('strong', {}, fmt(sum(shared) + sum(budgetPersonal)))),
     ...cards,
+    el('div', { class: 'total mine' }, el('span', {}, 'As tuas pessoais · só tu vês'),
+      el('strong', {}, fmt(sum(minePersonal)))),
   );
 }
 
@@ -295,10 +304,16 @@ function fillList(list, items) {
 const byDateDesc = (a, b) => (b.date + b.ts).localeCompare(a.date + a.ts);
 
 function renderList() {
+  const f = state.filter;
+  const keep = (e) => f === 'mine' ? (e.personal && isMine(e))
+    : f === 'shared' ? (!e.personal || e.in_budget)
+    : true; // todas: partilhadas + as minhas pessoais (as do outro só chegam se estiverem no orçamento)
+  document.querySelectorAll('.filters button').forEach((b) =>
+    b.setAttribute('aria-pressed', String(b.dataset.filter === f)));
   const items = [
-    ...state.expenses.filter((e) => !e.personal || e.in_budget)
+    ...state.expenses.filter(keep)
       .map((e) => ({ date: e.spent_on, ts: e.created_at, node: expenseItem(e) })),
-    ...state.settlements.map((s) => ({
+    ...(f === 'mine' ? [] : state.settlements).map((s) => ({
       date: s.settled_on, ts: s.created_at,
       node: el('li', isArchived() ? { class: 'settlement readonly' } : { class: 'settlement', onclick: () => deleteSettlement(s) },
         el('div', { class: 'item-main' },
@@ -308,20 +323,17 @@ function renderList() {
   ].sort(byDateDesc);
   fillList($('#expense-list'), items);
   $('#empty').hidden = items.length > 0;
+  $('#empty').textContent = f === 'mine' ? 'Sem despesas pessoais neste período. Carrega em + para registar.'
+    : 'Sem despesas neste período. Carrega em + para registar.';
 }
-
-function renderPersonal() {
-  const mine = state.expenses.filter((e) => e.personal && isMine(e));
-  $('#personal-total').textContent = fmt(sum(mine));
-  const inBudget = sum(mine.filter((e) => e.in_budget));
-  $('#personal-budget').textContent = inBudget > 0 ? `${fmt(inBudget)} incluídos no orçamento conjunto` : 'Só tu vês estas despesas';
-  fillList($('#personal-list'),
-    mine.map((e) => ({ date: e.spent_on, ts: e.created_at, node: expenseItem(e, { showPayer: false }) })).sort(byDateDesc));
-  $('#personal-empty').hidden = mine.length > 0;
-}
+document.querySelectorAll('.filters button').forEach((b) => b.addEventListener('click', () => {
+  state.filter = b.dataset.filter;
+  renderList();
+}));
 
 function renderRecurring() {
   const list = $('#recurring-list');
+  $('#recurring-empty').hidden = state.recurring.length > 0;
   list.replaceChildren(...state.recurring.map((r) =>
     el('li', { class: r.active ? '' : 'inactive', onclick: () => openRecurring(r) },
       el('div', { class: 'item-main' },
@@ -337,11 +349,9 @@ function showTab(tab) {
   state.tab = tab;
   document.querySelectorAll('.tab-btn').forEach((x) => x.classList.toggle('active', x.dataset.tab === tab));
   $('#tab-expenses').hidden = tab !== 'expenses';
-  $('#tab-personal').hidden = tab !== 'personal';
-  $('#tab-recurring').hidden = tab !== 'recurring';
+  $('#tab-budget').hidden = tab !== 'budget';
   $('#fab').hidden = isArchived();
-  $('#fab').setAttribute('aria-label',
-    tab === 'personal' ? 'Nova despesa pessoal' : tab === 'recurring' ? 'Nova despesa fixa' : 'Nova despesa');
+  $('#fab').setAttribute('aria-label', tab === 'budget' ? 'Definir limite' : 'Nova despesa');
 }
 
 // ---------- menu lateral ----------
@@ -372,6 +382,12 @@ $('#archived-toggle').addEventListener('click', () => {
   list.hidden = !list.hidden;
   $('#archived-toggle').setAttribute('aria-expanded', String(!list.hidden));
 });
+$('#drawer-recurring').addEventListener('click', () => {
+  $('#drawer').close();
+  renderRecurring();
+  $('#recurring-manager').showModal();
+});
+$('#add-recurring').addEventListener('click', () => openRecurring());
 $('#new-group').addEventListener('click', async () => {
   const name = prompt('Nome do novo grupo (ex.: Férias Algarve):')?.trim();
   if (!name) return;
@@ -474,8 +490,22 @@ function setKind(kind) {
   $('#kind-hint').textContent = KIND_HINT[kind]();
   $('#budget-row').hidden = kind !== 'personal';
   $('#paid-by-row').hidden = kind === 'personal';
+  updateRepeatRow();
 }
 expForm.querySelectorAll('.seg button').forEach((b) => b.addEventListener('click', () => setKind(b.dataset.kind)));
+expForm.elements.spent_on.addEventListener('change', updateRepeatRow);
+
+/** "Repetir todos os meses": só em despesas novas, no grupo Casa, e não pessoais. */
+function updateRepeatRow() {
+  const can = !state.editingExpense && isDefaultGroup() && expForm.dataset.kind !== 'personal';
+  $('#repeat-row').hidden = !can;
+  if (!can) expForm.elements.repeat.checked = false;
+  const d = new Date((expForm.elements.spent_on.value || today()) + 'T12:00').getDate();
+  const day = Math.min(d, 28);
+  $('#repeat-hint').textContent = d > 28
+    ? `Lançada no dia 28 de cada mês (os meses curtos não têm dia ${d}).`
+    : `Lançada automaticamente no dia ${day} de cada mês. Gere as fixas no menu.`;
+}
 
 function openExpense(e = null, defaultKind = 'split') {
   state.editingExpense = e;
@@ -490,6 +520,7 @@ function openExpense(e = null, defaultKind = 'split') {
   expForm.elements.in_budget.checked = e?.in_budget ?? false;
   expForm.elements.spent_on.value = e?.spent_on ?? today();
   sel.value = e?.paid_by ?? state.user.id;
+  expForm.elements.repeat.checked = false;
   setKind(e ? (e.personal ? 'personal' : e.joint ? 'joint' : 'split') : defaultKind);
   catTouched = !!e?.category_id;
   const sugg = e && !e.category_id ? state.suggest.get(normDesc(e.description)) : null;
@@ -503,8 +534,8 @@ function openExpense(e = null, defaultKind = 'split') {
   if (!e) expForm.elements.description.focus();
 }
 $('#fab').addEventListener('click', () => {
-  if (state.tab === 'recurring') openRecurring();
-  else openExpense(null, state.tab === 'personal' ? 'personal' : 'split');
+  if (state.tab === 'budget') openBudget();
+  else openExpense(null, state.filter === 'mine' ? 'personal' : 'split');
 });
 
 expForm.addEventListener('submit', async (ev) => {
@@ -527,9 +558,26 @@ expForm.addEventListener('submit', async (ev) => {
   };
   const btn = expForm.querySelector('[type=submit]');
   btn.disabled = true;
-  const { error } = state.editingExpense
-    ? await sb.from('expenses').update(row).eq('id', state.editingExpense.id)
-    : await sb.from('expenses').insert({ ...row, group_id: state.groupId });
+  let error;
+  if (state.editingExpense) {
+    ({ error } = await sb.from('expenses').update(row).eq('id', state.editingExpense.id));
+  } else if (f.repeat.checked && isDefaultGroup() && kind !== 'personal') {
+    // cria a fixa e regista já a despesa deste mês ligada a ela (não duplica no lançamento automático)
+    const d = new Date(row.spent_on + 'T12:00');
+    const { data: rec, error: recErr } = await sb.from('recurring_expenses').insert({
+      description: row.description, amount, day_of_month: Math.min(d.getDate(), 28),
+      joint: row.joint, paid_by: row.paid_by, category_id, active: true,
+    }).select().single();
+    error = recErr;
+    if (!error) {
+      const month = isoDate(new Date(d.getFullYear(), d.getMonth(), 1));
+      ({ error } = await sb.from('expenses').insert({
+        ...row, group_id: state.groupId, recurring_id: rec.id, recurring_month: month,
+      }));
+    }
+  } else {
+    ({ error } = await sb.from('expenses').insert({ ...row, group_id: state.groupId }));
+  }
   btn.disabled = false;
   if (error) {
     console.error(error);
@@ -637,6 +685,161 @@ $('#recurring-delete').addEventListener('click', async () => {
   if (!r || !confirm(`Apagar a despesa fixa "${r.description}"? As já lançadas ficam.`)) return;
   await sb.from('recurring_expenses').delete().eq('id', r.id);
   $('#recurring-sheet').close();
+  refresh();
+});
+
+// ---------- orçamento ----------
+/** Fração do período já decorrida (marca de ritmo), ou null se não se aplica. */
+function paceFraction() {
+  if (!isDefaultGroup()) return null; // grupos: orçamento para o período todo
+  const now = new Date();
+  const m = state.month;
+  if (m.getFullYear() === now.getFullYear() && m.getMonth() === now.getMonth()) {
+    const days = new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate();
+    return now.getDate() / days;
+  }
+  return m < now ? 1 : 0;
+}
+
+function renderBudget() {
+  const counted = state.expenses.filter((e) => !e.personal || e.in_budget);
+  const spentBy = new Map();
+  const fixedBy = new Map(); // despesas fixas: pagas de uma vez, não contam para o ritmo
+  for (const e of counted) {
+    const k = e.category_id ?? null;
+    spentBy.set(k, (spentBy.get(k) ?? 0) + Number(e.amount));
+    if (e.recurring_id) fixedBy.set(k, (fixedBy.get(k) ?? 0) + Number(e.amount));
+  }
+  const pace = paceFraction();
+  const isCurrent = pace != null && pace > 0 && pace < 1;
+  const monthly = isDefaultGroup();
+
+  const rows = state.budgets
+    .map((b) => ({ b, name: catName(b.category_id) ?? '?', spent: spentBy.get(b.category_id) ?? 0,
+      fixed: fixedBy.get(b.category_id) ?? 0, limit: Number(b.amount) }))
+    .map((r) => ({ ...r, ratio: r.spent / r.limit, expected: expectedRatio(r.fixed, r.limit, pace) }))
+    .sort((x, y) => y.ratio - x.ratio);
+  const totalLimit = rows.reduce((s, r) => s + r.limit, 0);
+  const totalSpentBudgeted = rows.reduce((s, r) => s + r.spent, 0);
+  const totalFixed = rows.reduce((s, r) => s + Math.min(r.fixed, r.limit), 0);
+  const totalAll = counted.reduce((s, e) => s + Number(e.amount), 0);
+
+  // Cartão do topo
+  const head = $('#budget-head');
+  if (rows.length) {
+    const r = totalSpentBudgeted / totalLimit;
+    head.replaceChildren(
+      el('p', { class: 'b-label' }, monthly ? 'Gasto do orçamento este mês' : 'Gasto do orçamento do grupo'),
+      el('p', { class: 'b-total' }, fmt(totalSpentBudgeted), el('span', {}, ` de ${fmt(totalLimit)}`)),
+      budgetBar(r, expectedRatio(totalFixed, totalLimit, pace), statusOf(r, expectedRatio(totalFixed, totalLimit, pace), isCurrent)),
+      el('p', { class: 'b-sub' },
+        totalLimit - totalSpentBudgeted >= 0 ? `Restam ${fmt(totalLimit - totalSpentBudgeted)}` : `Acima em ${fmt(totalSpentBudgeted - totalLimit)}`,
+        totalAll > totalSpentBudgeted ? ` · ${fmt(totalAll - totalSpentBudgeted)} em categorias sem limite` : ''),
+    );
+  } else {
+    head.replaceChildren(
+      el('p', { class: 'b-label' }, monthly ? 'Ainda sem limites para este grupo' : 'Ainda sem orçamento para este grupo'),
+      el('p', { class: 'b-sub' }, isArchived() ? 'Grupo arquivado.' : 'Toca em + para definir o primeiro limite de uma categoria.'),
+    );
+  }
+  $('#budget-period').textContent = monthly ? 'Limites mensais · cada mês começa do zero' : 'Limites para o período todo do grupo';
+
+  // Categorias com limite
+  const list = $('#budget-list');
+  list.replaceChildren(...rows.map((r) => {
+    const st = statusOf(r.ratio, r.expected, isCurrent);
+    let note;
+    if (st === 'over') note = `Acima do limite: +${fmt(r.spent - r.limit)}`;
+    else if (st === 'warn' && isCurrent) note = `Adiantados: ${Math.round(r.ratio * 100)}% gasto, o ritmo indica ${Math.round(r.expected * 100)}%`;
+    else if (st === 'warn') note = `${Math.round(r.ratio * 100)}% do limite · restam ${fmt(r.limit - r.spent)}`;
+    else note = isCurrent ? `Dentro do ritmo · restam ${fmt(r.limit - r.spent)}` : `Restam ${fmt(r.limit - r.spent)}`;
+    return el('li', isArchived() ? { class: `b-row ${st}` } : { class: `b-row ${st}`, onclick: () => openBudget(r.b) },
+      el('div', { class: 'b-top' }, el('span', { class: 'b-name' }, r.name),
+        el('span', { class: 'b-amt' }, fmt(r.spent), el('small', {}, ` de ${fmt(r.limit)}`))),
+      budgetBar(r.ratio, r.expected, st),
+      el('div', { class: 'b-note' }, note));
+  }));
+  list.hidden = rows.length === 0;
+
+  // Gasto por categoria sem limite (inclui "por classificar")
+  const withLimit = new Set(state.budgets.map((b) => b.category_id));
+  const free = [...spentBy.entries()].filter(([id]) => !withLimit.has(id))
+    .sort((x, y) => y[1] - x[1]);
+  $('#budget-free-title').hidden = free.length === 0;
+  $('#budget-free').replaceChildren(...free.map(([id, v]) =>
+    el('li', (isArchived() || id == null) ? { class: 'readonly' } : { onclick: () => openBudget(null, id) },
+      el('div', { class: 'item-main' },
+        el('div', { class: 'item-desc' }, id == null ? 'Por classificar' : catName(id) ?? '?'),
+        el('div', { class: 'item-meta' }, id == null ? 'Classifica estas despesas no separador Despesas'
+          : isArchived() ? 'Sem limite' : 'Sem limite · toca para definir')),
+      el('div', { class: 'item-amount' }, fmt(v)))));
+}
+
+/** Onde deviam estar hoje (0–1): as fixas contam por inteiro, o resto do limite reparte-se pelos dias. */
+function expectedRatio(fixed, limit, pace) {
+  if (pace == null) return null;
+  const f = Math.min(fixed, limit);
+  return (f + (limit - f) * pace) / limit;
+}
+
+function statusOf(ratio, pace, isCurrent) {
+  if (ratio > 1.0001) return 'over';
+  if (isCurrent ? ratio > pace + 0.05 : ratio >= 0.8) return 'warn';
+  return 'ok';
+}
+
+function budgetBar(ratio, pace, st) {
+  const bar = el('div', { class: `bar ${st}`, role: 'progressbar', 'aria-valuenow': String(Math.round(ratio * 100)),
+    'aria-valuemin': '0', 'aria-valuemax': '100' });
+  const fill = el('div', { class: 'bar-fill' });
+  fill.style.width = `${Math.min(ratio, 1) * 100}%`;
+  bar.append(fill);
+  if (pace != null && pace > 0 && pace < 1) {
+    const mark = el('div', { class: 'bar-pace', title: 'Onde deviam estar hoje' });
+    mark.style.left = `${pace * 100}%`;
+    bar.append(mark);
+  }
+  return bar;
+}
+
+const budForm = $('#budget-form');
+const budCat = categoryPicker($('#budget-cats'), { onPick: (id) => {
+  const existing = state.budgets.find((b) => b.category_id === id);
+  if (existing && existing !== state.editingBudget) { openBudget(existing); }
+} });
+function openBudget(b = null, categoryId = null) {
+  state.editingBudget = b;
+  budForm.reset();
+  $('#budget-error').textContent = '';
+  const monthly = isDefaultGroup();
+  $('#budget-title').textContent = b ? `Limite: ${catName(b.category_id) ?? ''}` : 'Definir limite';
+  $('#budget-amount-label').firstChild.textContent = monthly ? 'Limite mensal (€)' : 'Limite para o grupo (€)';
+  $('#budget-cat-field').hidden = !!b;
+  $('#budget-delete').hidden = !b;
+  budCat.set(b?.category_id ?? categoryId ?? null);
+  budForm.elements.amount.value = b ? amountToInput(b.amount) : '';
+  if (!$('#budget-sheet').open) $('#budget-sheet').showModal();
+  if (b || categoryId) budForm.elements.amount.focus();
+}
+
+budForm.addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const amount = parseAmount(budForm.elements.amount.value);
+  const category_id = state.editingBudget?.category_id ?? budCat.get();
+  if (!category_id) { $('#budget-error').textContent = 'Escolhe uma categoria.'; return; }
+  if (!(amount > 0)) { $('#budget-error').textContent = 'Valor inválido.'; return; }
+  const { error } = await sb.from('budgets')
+    .upsert({ group_id: state.groupId, category_id, amount }, { onConflict: 'group_id,category_id' });
+  if (error) { $('#budget-error').textContent = `Não foi possível guardar. ${error.message}`; return; }
+  $('#budget-sheet').close();
+  refresh();
+});
+
+$('#budget-delete').addEventListener('click', async () => {
+  const b = state.editingBudget;
+  if (!b || !confirm(`Remover o limite de ${catName(b.category_id)}?`)) return;
+  await sb.from('budgets').delete().eq('id', b.id);
+  $('#budget-sheet').close();
   refresh();
 });
 
