@@ -26,6 +26,11 @@ export function parseAmount(v) {
 }
 const amountToInput = (n) => String(Number(n).toFixed(2)).replace('.', ',');
 
+/** Como replaceChildren, mas ignora elementos vazios (null/undefined/false). */
+function fill(node, ...children) {
+  node.replaceChildren(...children.filter((c) => c != null && c !== false));
+}
+
 function el(tag, attrs = {}, ...children) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
@@ -287,7 +292,7 @@ function renderMine() {
   for (const e of mine) byCat.set(e.category_id ?? null, (byCat.get(e.category_id ?? null) ?? 0) + Number(e.amount));
   const rows = [...byCat.entries()].sort((x, y) => y[1] - x[1]);
   const inBudget = sum(mine.filter((e) => e.in_budget));
-  $('#mine-card').replaceChildren(
+  fill($('#mine-card'),
     el('div', { class: 'mine-head' },
       el('span', {}, isDefaultGroup() ? 'Total no mês' : 'Total no grupo'),
       el('strong', {}, fmt(total))),
@@ -786,7 +791,7 @@ function renderBudget() {
   ];
   if (rows.length) {
     const r = totalSpentBudgeted / totalLimit;
-    head.replaceChildren(...topLines,
+    fill(head, ...topLines,
       el('p', { class: 'b-label b-gap' }, 'Orçamento', el('span', { class: 'b-of' }, ` ${fmt(totalSpentBudgeted)} de ${fmt(totalLimit)}`)),
       budgetBar(r, expectedRatio(totalFixed, totalLimit, pace), statusOf(r, expectedRatio(totalFixed, totalLimit, pace), isCurrent)),
       el('p', { class: 'b-sub' },
@@ -794,7 +799,7 @@ function renderBudget() {
         totalAll > totalSpentBudgeted ? ` · ${fmt(totalAll - totalSpentBudgeted)} em categorias sem limite` : ''),
     );
   } else {
-    head.replaceChildren(...topLines,
+    fill(head, ...topLines,
       el('p', { class: 'b-sub' }, isArchived() ? 'Grupo arquivado.'
         : 'Ainda sem limites. Toca em + para definir o primeiro limite de uma categoria.'),
     );
