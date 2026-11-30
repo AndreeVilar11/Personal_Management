@@ -31,17 +31,28 @@
   <!-- APP -->
   <div id="app" class="screen" hidden>
     <header class="topbar">
-      <button class="icon-btn" id="prev-month" aria-label="Mês anterior">‹</button>
-      <h1 id="month-label"></h1>
-      <button class="icon-btn" id="next-month" aria-label="Mês seguinte">›</button>
-      <button class="text-btn" id="logout">Sair</button>
+      <button class="icon-btn" id="menu-btn" aria-label="Menu">
+        <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+      <button class="group-title" id="group-title" aria-label="Mudar de grupo"></button>
+      <span class="icon-btn" aria-hidden="true"></span>
     </header>
+    <div class="periodbar">
+      <button class="icon-btn" id="prev-month" aria-label="Mês anterior">‹</button>
+      <span id="month-label"></span>
+      <button class="icon-btn" id="next-month" aria-label="Mês seguinte">›</button>
+    </div>
+    <div class="archived-banner" id="archived-banner" hidden>
+      <span>Grupo arquivado · só consulta</span>
+      <button class="btn ghost small" id="unarchive-btn">Reabrir</button>
+    </div>
 
     <section id="tab-expenses" class="tab">
       <div class="balance-card" id="balance-card">
         <p class="balance-label" id="balance-label">A calcular…</p>
         <p class="balance-amount" id="balance-amount"></p>
         <button class="btn ghost" id="settle-btn" hidden>Registar acerto</button>
+        <button class="btn ghost" id="archive-btn" hidden>Arquivar grupo</button>
       </div>
 
       <div class="banner" id="uncat-banner" hidden>
@@ -68,17 +79,46 @@
     <section id="tab-recurring" class="tab" hidden>
       <p class="hint">Despesas fixas lançadas automaticamente todos os meses no dia indicado.</p>
       <ul class="list" id="recurring-list"></ul>
-      <button class="btn ghost full" id="add-recurring">+ Nova despesa fixa</button>
+      <p class="empty">Carrega em + para adicionar uma despesa fixa.</p>
     </section>
 
     <button class="fab" id="fab" aria-label="Nova despesa">+</button>
 
     <nav class="tabbar">
-      <button class="tab-btn active" data-tab="expenses">Casa</button>
+      <button class="tab-btn active" data-tab="expenses">Despesas</button>
       <button class="tab-btn" data-tab="personal">Pessoal</button>
       <button class="tab-btn" data-tab="recurring">Fixas</button>
     </nav>
   </div>
+
+  <!-- MENU LATERAL -->
+  <dialog id="drawer" class="drawer" aria-label="Menu">
+    <div class="drawer-panel">
+      <div class="drawer-head">
+        <img src="icon.svg" alt="" width="36" height="36" />
+        <strong>Família Da Costa Vilar</strong>
+      </div>
+
+      <p class="drawer-section">Módulos</p>
+      <ul class="drawer-list">
+        <li><button class="drawer-item active"><span>Finanças</span></button></li>
+      </ul>
+
+      <p class="drawer-section">Grupos</p>
+      <ul class="drawer-list" id="drawer-groups"></ul>
+      <button class="drawer-item add" id="new-group"><span>+ Novo grupo</span></button>
+
+      <button class="drawer-item" id="archived-toggle" aria-expanded="false" hidden>
+        <span>Arquivados <small id="archived-count"></small></span><span aria-hidden="true">▾</span>
+      </button>
+      <ul class="drawer-list archived" id="drawer-archived" hidden></ul>
+
+      <div class="drawer-foot">
+        <span id="drawer-user"></span>
+        <button class="text-btn" id="logout">Sair</button>
+      </div>
+    </div>
+  </dialog>
 
   <!-- FOLHA: DESPESA -->
   <dialog id="expense-sheet" class="sheet">

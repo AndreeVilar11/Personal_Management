@@ -54,7 +54,21 @@ const state = {
   suggest: new Map(), // descrição normalizada → category_id
   uncategorized: [], // despesas antigas sem categoria (editáveis por mim)
   queue: false,      // a classificar em sequência
+  groups: [],        // [{id, name, is_default, archived_at}]
+  allBalances: [],   // saldos de todos os grupos
+  groupId: (() => { try { return localStorage.getItem('groupId'); } catch { return null; } })(),
 };
+const currentGroup = () => state.groups.find((g) => g.id === state.groupId);
+const isDefaultGroup = () => !!currentGroup()?.is_default;
+const isArchived = () => !!currentGroup()?.archived_at;
+const groupOpen = (id) => { const g = state.groups.find((x) => x.id === id); return g && !g.archived_at; };
+const myBalance = (gid) => Number(state.allBalances.find((b) => b.group_id === gid && b.user_id === state.user.id)?.balance ?? 0);
+function selectGroup(id) {
+  state.groupId = id;
+  try { localStorage.setItem('groupId', id); } catch { /* sem armazenamento */ }
+  $('#drawer').close();
+  refresh();
+}
 const catName = (id) => state.categories.find((c) => c.id === id)?.name;
 const normDesc = (s) => String(s ?? '').trim().toLowerCase();
 const nameOf = (id) => state.members.find((m) => m.user_id === id)?.name ?? '?';
@@ -126,15 +140,26 @@ $('#logout').addEventListener('click', () => sb.auth.signOut());
 
 // ---------- dados ----------
 async function refresh() {
-  const start = isoDate(state.month);
-  const endD = new Date(state.month.getFullYear(), state.month.getMonth() + 1, 1);
-  const end = isoDate(endD);
+  const { data: groups } = await sb.from('groups').select('*').order('created_at');
+  state.groups = groups ?? [];
+  if (!state.groups.some((g) => g.id === state.groupId)) {
+    state.groupId = state.groups.find((g) => g.is_default)?.id ?? null;
+  }
+  const gid = state.groupId;
+  // Casa: vista por mês. Outros grupos: o período todo.
+  let expQ = sb.from('expenses').select('*').eq('group_id', gid);
+  let setQ = sb.from('settlements').select('*').eq('group_id', gid);
+  if (isDefaultGroup()) {
+    const start = isoDate(state.month);
+    const end = isoDate(new Date(state.month.getFullYear(), state.month.getMonth() + 1, 1));
+    expQ = expQ.gte('spent_on', start).lt('spent_on', end);
+    setQ = setQ.gte('settled_on', start).lt('settled_on', end);
+  }
 
   const [bal, exp, set, rec, cats, use, sug, unc] = await Promise.all([
-    sb.from('member_balances').select('*'),
-    sb.from('expenses').select('*').gte('spent_on', start).lt('spent_on', end)
-      .order('spent_on', { ascending: false }).order('created_at', { ascending: false }),
-    sb.from('settlements').select('*').gte('settled_on', start).lt('settled_on', end),
+    sb.from('group_balances').select('*'),
+    expQ.order('spent_on', { ascending: false }).order('created_at', { ascending: false }),
+    setQ,
     sb.from('recurring_expenses').select('*').order('day_of_month'),
     sb.from('categories').select('*').order('sort').order('name'),
     sb.from('category_usage').select('*'),
@@ -145,8 +170,10 @@ async function refresh() {
   state.categories = cats.data ?? [];
   state.usage = new Map((use.data ?? []).map((u) => [u.category_id, u.n]));
   state.suggest = new Map((sug.data ?? []).map((s) => [s.key, s.category_id]));
-  state.uncategorized = (unc.data ?? []).filter((e) => !e.category_id && (!e.personal || isMine(e)));
-  state.balances = bal.data ?? [];
+  state.uncategorized = (unc.data ?? []).filter((e) =>
+    !e.category_id && groupOpen(e.group_id) && (!e.personal || isMine(e)));
+  state.allBalances = bal.data ?? [];
+  state.balances = state.allBalances.filter((b) => b.group_id === gid);
   state.expenses = exp.data ?? [];
   state.settlements = set.data ?? [];
   state.recurring = rec.data ?? [];
@@ -162,16 +189,26 @@ function subscribe() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'expenses' }, later)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'settlements' }, later)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'categories' }, later)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'groups' }, later)
     .subscribe();
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 }
 
 // ---------- desenho ----------
 function render() {
-  $('#month-label').textContent = cap(monthFmt.format(state.month));
+  const g = currentGroup();
+  $('#group-title').textContent = g?.name ?? '';
+  const monthly = isDefaultGroup();
+  $('#month-label').textContent = monthly ? cap(monthFmt.format(state.month)) : 'Todo o período';
+  $('#prev-month').hidden = !monthly;
+  $('#next-month').hidden = !monthly;
   const now = new Date();
   $('#next-month').disabled =
     state.month.getFullYear() === now.getFullYear() && state.month.getMonth() === now.getMonth();
+  $('#archived-banner').hidden = !isArchived();
+  document.querySelector('.tab-btn[data-tab=recurring]').hidden = !monthly;
+  if (!monthly && state.tab === 'recurring') showTab('expenses'); else showTab(state.tab);
+  renderDrawer();
   renderBalance();
   renderSummary();
   renderList();
@@ -182,6 +219,7 @@ function render() {
 
 function renderBalance() {
   const mine = Number(state.balances.find((b) => b.user_id === state.user.id)?.balance ?? 0);
+  $('#archive-btn').hidden = true;
   const o = other()?.name ?? 'o outro';
   const amt = $('#balance-amount');
   amt.className = 'balance-amount';
@@ -189,6 +227,7 @@ function renderBalance() {
     $('#balance-label').textContent = 'Estão quites';
     amt.textContent = fmt(0);
     $('#settle-btn').hidden = true;
+    $('#archive-btn').hidden = isDefaultGroup() || isArchived();
   } else if (mine > 0) {
     $('#balance-label').textContent = `${o} deve-te`;
     amt.textContent = fmt(mine);
@@ -200,6 +239,7 @@ function renderBalance() {
     amt.classList.add('neg');
     $('#settle-btn').hidden = false;
   }
+  if (isArchived()) $('#settle-btn').hidden = true;
 }
 
 const sum = (arr) => arr.reduce((s, e) => s + Number(e.amount), 0);
@@ -216,14 +256,14 @@ function renderSummary() {
     el('div', {}, el('span', {}, 'Pessoais no orçamento'), el('strong', {}, fmt(sum(budgetPersonal)))),
   ];
   $('#summary').replaceChildren(
-    el('div', { class: 'total' }, el('span', {}, 'Gasto da casa no mês'),
+    el('div', { class: 'total' }, el('span', {}, isDefaultGroup() ? 'Gasto da casa no mês' : 'Gasto total do grupo'),
       el('strong', {}, fmt(sum(shared) + sum(budgetPersonal)))),
     ...cards,
   );
 }
 
 function expenseItem(e, { showPayer = true } = {}) {
-  const editable = !e.personal || isMine(e);
+  const editable = !isArchived() && (!e.personal || isMine(e));
   let meta;
   if (e.personal) meta = isMine(e) ? 'Pessoal' : `Pessoal · ${nameOf(e.paid_by)}`;
   else if (e.joint) meta = 'Conta conjunta';
@@ -260,7 +300,7 @@ function renderList() {
       .map((e) => ({ date: e.spent_on, ts: e.created_at, node: expenseItem(e) })),
     ...state.settlements.map((s) => ({
       date: s.settled_on, ts: s.created_at,
-      node: el('li', { class: 'settlement', onclick: () => deleteSettlement(s) },
+      node: el('li', isArchived() ? { class: 'settlement readonly' } : { class: 'settlement', onclick: () => deleteSettlement(s) },
         el('div', { class: 'item-main' },
           el('div', { class: 'item-desc' }, `Acerto: ${nameOf(s.from_user)} → ${nameOf(s.to_user)}`)),
         el('div', { class: 'item-amount' }, fmt(s.amount))),
@@ -299,9 +339,61 @@ function showTab(tab) {
   $('#tab-expenses').hidden = tab !== 'expenses';
   $('#tab-personal').hidden = tab !== 'personal';
   $('#tab-recurring').hidden = tab !== 'recurring';
-  $('#fab').hidden = tab === 'recurring';
-  $('#fab').setAttribute('aria-label', tab === 'personal' ? 'Nova despesa pessoal' : 'Nova despesa');
+  $('#fab').hidden = isArchived();
+  $('#fab').setAttribute('aria-label',
+    tab === 'personal' ? 'Nova despesa pessoal' : tab === 'recurring' ? 'Nova despesa fixa' : 'Nova despesa');
 }
+
+// ---------- menu lateral ----------
+function renderDrawer() {
+  const open = state.groups.filter((g) => !g.archived_at)
+    .sort((x, y) => (y.is_default - x.is_default) || x.created_at.localeCompare(y.created_at));
+  const archived = state.groups.filter((g) => g.archived_at)
+    .sort((x, y) => y.archived_at.localeCompare(x.archived_at));
+  const groupRow = (g) => {
+    const b = myBalance(g.id);
+    const label = Math.abs(b) < 0.005 ? 'quites' : b > 0 ? `+${fmt(b)}` : `−${fmt(-b)}`;
+    return el('li', {},
+      el('button', { class: `drawer-item${g.id === state.groupId ? ' active' : ''}`, onclick: () => selectGroup(g.id) },
+        el('span', {}, g.name),
+        el('small', { class: Math.abs(b) < 0.005 ? '' : b > 0 ? 'pos' : 'neg' }, g.archived_at ? 'arquivado' : label)));
+  };
+  $('#drawer-groups').replaceChildren(...open.map(groupRow));
+  $('#drawer-archived').replaceChildren(...archived.map(groupRow));
+  $('#archived-count').textContent = archived.length ? `(${archived.length})` : '';
+  $('#archived-toggle').hidden = archived.length === 0;
+  $('#drawer-user').textContent = me()?.name ?? '';
+}
+$('#menu-btn').addEventListener('click', () => { renderDrawer(); $('#drawer').showModal(); });
+$('#group-title').addEventListener('click', () => { renderDrawer(); $('#drawer').showModal(); });
+$('#drawer').addEventListener('click', (ev) => { if (ev.target === $('#drawer')) $('#drawer').close(); });
+$('#archived-toggle').addEventListener('click', () => {
+  const list = $('#drawer-archived');
+  list.hidden = !list.hidden;
+  $('#archived-toggle').setAttribute('aria-expanded', String(!list.hidden));
+});
+$('#new-group').addEventListener('click', async () => {
+  const name = prompt('Nome do novo grupo (ex.: Férias Algarve):')?.trim();
+  if (!name) return;
+  const { data, error } = await sb.from('groups').insert({ name }).select().single();
+  if (error) { alert(`Não foi possível criar o grupo: ${error.message}`); return; }
+  state.tab = 'expenses';
+  selectGroup(data.id);
+});
+$('#archive-btn').addEventListener('click', async () => {
+  const g = currentGroup();
+  if (!g || !confirm(`Arquivar "${g.name}"? Fica guardado em Arquivados, só para consulta.`)) return;
+  const { error } = await sb.rpc('archive_group', { gid: g.id });
+  if (error) { alert(error.message); return; }
+  selectGroup(state.groups.find((x) => x.is_default).id);
+});
+$('#unarchive-btn').addEventListener('click', async () => {
+  const g = currentGroup();
+  if (!g || !confirm(`Reabrir "${g.name}"?`)) return;
+  const { error } = await sb.rpc('unarchive_group', { gid: g.id });
+  if (error) { alert(error.message); return; }
+  refresh();
+});
 document.querySelectorAll('.tab-btn').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
 $('#prev-month').addEventListener('click', () => {
   state.month = new Date(state.month.getFullYear(), state.month.getMonth() - 1, 1); refresh();
@@ -410,7 +502,10 @@ function openExpense(e = null, defaultKind = 'split') {
   $('#expense-sheet').showModal();
   if (!e) expForm.elements.description.focus();
 }
-$('#fab').addEventListener('click', () => openExpense(null, state.tab === 'personal' ? 'personal' : 'split'));
+$('#fab').addEventListener('click', () => {
+  if (state.tab === 'recurring') openRecurring();
+  else openExpense(null, state.tab === 'personal' ? 'personal' : 'split');
+});
 
 expForm.addEventListener('submit', async (ev) => {
   ev.preventDefault();
@@ -434,7 +529,7 @@ expForm.addEventListener('submit', async (ev) => {
   btn.disabled = true;
   const { error } = state.editingExpense
     ? await sb.from('expenses').update(row).eq('id', state.editingExpense.id)
-    : await sb.from('expenses').insert(row);
+    : await sb.from('expenses').insert({ ...row, group_id: state.groupId });
   btn.disabled = false;
   if (error) {
     console.error(error);
@@ -485,7 +580,7 @@ $('#settle-form').addEventListener('submit', async (ev) => {
   const amount = parseAmount(form.elements.amount.value);
   if (!(amount > 0)) { $('#settle-error').textContent = 'Valor inválido.'; return; }
   const { error } = await sb.from('settlements').insert({
-    from_user: form.dataset.from, to_user: form.dataset.to, amount,
+    from_user: form.dataset.from, to_user: form.dataset.to, amount, group_id: state.groupId,
   });
   if (error) { $('#settle-error').textContent = 'Não foi possível registar.'; return; }
   $('#settle-sheet').close();
@@ -515,7 +610,6 @@ function openRecurring(r = null) {
   recCat.set(r?.category_id ?? null);
   $('#recurring-sheet').showModal();
 }
-$('#add-recurring').addEventListener('click', () => openRecurring());
 
 recForm.addEventListener('submit', async (ev) => {
   ev.preventDefault();
