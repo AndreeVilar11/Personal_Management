@@ -159,7 +159,13 @@ async function refresh() {
     setQ = setQ.gte('settled_on', start).lt('settled_on', end);
   }
 
-  const [bal, exp, set, rec, cats, use, sug, unc, bud] = await Promise.all([
+  let prevQ = Promise.resolve({ data: null });
+  if (isDefaultGroup()) {
+    const ps = isoDate(new Date(state.month.getFullYear(), state.month.getMonth() - 1, 1));
+    prevQ = sb.from('expenses').select('amount,personal,in_budget').eq('group_id', gid)
+      .gte('spent_on', ps).lt('spent_on', isoDate(state.month));
+  }
+  const [bal, exp, set, rec, cats, use, sug, unc, bud, prev] = await Promise.all([
     sb.from('group_balances').select('*'),
     expQ.order('spent_on', { ascending: false }).order('created_at', { ascending: false }),
     setQ,
@@ -170,7 +176,10 @@ async function refresh() {
     sb.from('expenses').select('*').is('category_id', null)
       .order('spent_on', { ascending: false }).limit(200),
     sb.from('budgets').select('*').eq('group_id', gid),
+    prevQ,
   ]);
+  state.prevTotal = prev.data ? prev.data.filter((e) => !e.personal || e.in_budget)
+    .reduce((s, e) => s + Number(e.amount), 0) : null;
   state.budgets = bud.data ?? [];
   state.categories = cats.data ?? [];
   state.usage = new Map((use.data ?? []).map((u) => [u.category_id, u.n]));
@@ -217,6 +226,7 @@ function render() {
   renderDrawer();
   renderBalance();
   renderSummary();
+  renderMine();
   renderList();
   renderUncategorized();
   renderRecurring();
@@ -261,13 +271,29 @@ function renderSummary() {
     el('div', {}, el('span', {}, 'Conta conjunta'), el('strong', {}, fmt(sum(shared.filter((e) => e.joint))))),
     el('div', {}, el('span', {}, 'Pessoais no orçamento'), el('strong', {}, fmt(sum(budgetPersonal)))),
   ];
-  const minePersonal = state.expenses.filter((e) => e.personal && isMine(e));
-  $('#summary').replaceChildren(
-    el('div', { class: 'total' }, el('span', {}, isDefaultGroup() ? 'Gasto da casa no mês' : 'Gasto total do grupo'),
-      el('strong', {}, fmt(sum(shared) + sum(budgetPersonal)))),
-    ...cards,
-    el('div', { class: 'total mine' }, el('span', {}, 'As tuas pessoais · só tu vês'),
-      el('strong', {}, fmt(sum(minePersonal)))),
+  $('#summary').replaceChildren(...cards);
+}
+
+/** As tuas pessoais (só tu vês): total e divisão por categoria. */
+function renderMine() {
+  const mine = state.expenses.filter((e) => e.personal && isMine(e));
+  const total = sum(mine);
+  const byCat = new Map();
+  for (const e of mine) byCat.set(e.category_id ?? null, (byCat.get(e.category_id ?? null) ?? 0) + Number(e.amount));
+  const rows = [...byCat.entries()].sort((x, y) => y[1] - x[1]);
+  const inBudget = sum(mine.filter((e) => e.in_budget));
+  $('#mine-card').replaceChildren(
+    el('div', { class: 'mine-head' },
+      el('span', {}, isDefaultGroup() ? 'Total no mês' : 'Total no grupo'),
+      el('strong', {}, fmt(total))),
+    ...(rows.length ? rows.map(([id, v]) => {
+      const row = el('div', { class: 'mine-row' },
+        el('span', {}, id == null ? 'Por classificar' : catName(id) ?? '?'),
+        el('span', { class: 'mine-val' }, fmt(v)));
+      const bar = el('div', { class: 'mine-bar' }); bar.style.width = `${total ? (v / total) * 100 : 0}%`;
+      return el('div', {}, row, bar);
+    }) : [el('p', { class: 'b-sub' }, 'Sem despesas pessoais neste período.')]),
+    inBudget > 0 ? el('p', { class: 'b-sub' }, `${fmt(inBudget)} incluídos no orçamento conjunto`) : null,
   );
 }
 
@@ -339,7 +365,7 @@ function renderRecurring() {
       el('div', { class: 'item-main' },
         el('div', { class: 'item-desc' }, r.description),
         el('div', { class: 'item-meta' },
-          `Dia ${r.day_of_month} · ${catName(r.category_id) ?? 'Outros'} · ${r.joint ? 'Conta conjunta' : `Pago por ${nameOf(r.paid_by)}`}`,
+          `Dia ${r.day_of_month} · ${catName(r.category_id) ?? 'Outros'} · ${r.personal ? 'Pessoal' : r.joint ? 'Conta conjunta' : `Dividido · pago por ${nameOf(r.paid_by)}`}`,
           r.active ? null : ' · inativa')),
       el('div', { class: 'item-amount' }, fmt(r.amount)))));
 }
@@ -433,15 +459,18 @@ function orderedCategories() {
 function categoryPicker(container, { onPick } = {}) {
   let value = null;
   const draw = () => {
+    const cats = orderedCategories();
+    const i = cats.findIndex((c) => c.id === value);
+    if (i > 0) cats.unshift(cats.splice(i, 1)[0]);
     container.replaceChildren(
-      ...orderedCategories().map((c) => el('button', {
+      ...cats.map((c) => el('button', {
         type: 'button', class: 'chip', 'aria-pressed': String(c.id === value),
         onclick: () => { set(c.id); onPick?.(c.id); },
       }, c.name)),
       el('button', { type: 'button', class: 'chip add', onclick: addCategory }, '+ Nova'),
     );
   };
-  const set = (id) => { value = id; draw(); };
+  const set = (id) => { value = id; draw(); container.scrollLeft = 0; };
   async function addCategory() {
     const name = prompt('Nome da nova categoria:')?.trim();
     if (!name) return;
@@ -497,7 +526,7 @@ expForm.elements.spent_on.addEventListener('change', updateRepeatRow);
 
 /** "Repetir todos os meses": só em despesas novas, no grupo Casa, e não pessoais. */
 function updateRepeatRow() {
-  const can = !state.editingExpense && isDefaultGroup() && expForm.dataset.kind !== 'personal';
+  const can = !state.editingExpense && isDefaultGroup();
   $('#repeat-row').hidden = !can;
   if (!can) expForm.elements.repeat.checked = false;
   const d = new Date((expForm.elements.spent_on.value || today()) + 'T12:00').getDate();
@@ -561,12 +590,12 @@ expForm.addEventListener('submit', async (ev) => {
   let error;
   if (state.editingExpense) {
     ({ error } = await sb.from('expenses').update(row).eq('id', state.editingExpense.id));
-  } else if (f.repeat.checked && isDefaultGroup() && kind !== 'personal') {
+  } else if (f.repeat.checked && isDefaultGroup()) {
     // cria a fixa e regista já a despesa deste mês ligada a ela (não duplica no lançamento automático)
     const d = new Date(row.spent_on + 'T12:00');
     const { data: rec, error: recErr } = await sb.from('recurring_expenses').insert({
       description: row.description, amount, day_of_month: Math.min(d.getDate(), 28),
-      joint: row.joint, paid_by: row.paid_by, category_id, active: true,
+      joint: row.joint, personal: row.personal, paid_by: row.paid_by, category_id, active: true,
     }).select().single();
     error = recErr;
     if (!error) {
@@ -644,6 +673,11 @@ async function deleteSettlement(s) {
 // ---------- recorrentes ----------
 const recForm = $('#recurring-form');
 const recCat = categoryPicker($('#recurring-cats'));
+function setRecKind(kind) {
+  recForm.dataset.kind = kind;
+  recForm.querySelectorAll('[data-rkind]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.rkind === kind)));
+}
+recForm.querySelectorAll('[data-rkind]').forEach((b) => b.addEventListener('click', () => setRecKind(b.dataset.rkind)));
 function openRecurring(r = null) {
   state.editingRecurring = r;
   recForm.reset();
@@ -653,7 +687,7 @@ function openRecurring(r = null) {
   recForm.elements.description.value = r?.description ?? '';
   recForm.elements.amount.value = r ? amountToInput(r.amount) : '';
   recForm.elements.day_of_month.value = r?.day_of_month ?? '';
-  recForm.elements.joint.checked = r?.joint ?? true;
+  setRecKind(r ? (r.personal ? 'personal' : r.joint ? 'joint' : 'split') : 'joint');
   recForm.elements.active.checked = r?.active ?? true;
   recCat.set(r?.category_id ?? null);
   $('#recurring-sheet').showModal();
@@ -669,7 +703,8 @@ recForm.addEventListener('submit', async (ev) => {
   if (!recCat.get()) { $('#recurring-error').textContent = 'Escolhe uma categoria.'; return; }
   const row = {
     description: f.description.value.trim(), amount, day_of_month: day, category_id: recCat.get(),
-    joint: f.joint.checked, active: f.active.checked,
+    joint: recForm.dataset.kind === 'joint', personal: recForm.dataset.kind === 'personal',
+    active: f.active.checked,
   };
   const { error } = state.editingRecurring
     ? await sb.from('recurring_expenses').update(row).eq('id', state.editingRecurring.id)
@@ -724,22 +759,35 @@ function renderBudget() {
   const totalFixed = rows.reduce((s, r) => s + Math.min(r.fixed, r.limit), 0);
   const totalAll = counted.reduce((s, e) => s + Number(e.amount), 0);
 
-  // Cartão do topo
+  // Cartão do topo: gasto total, comparação e orçamento total
   const head = $('#budget-head');
+  let cmp = null;
+  if (state.prevTotal != null) {
+    if (state.prevTotal === 0) cmp = 'Sem gastos no mês anterior';
+    else {
+      const d = (totalAll - state.prevTotal) / state.prevTotal;
+      const when = isCurrent ? 'no mês anterior completo' : 'no mês anterior';
+      cmp = `${d >= 0 ? '+' : '−'}${Math.abs(Math.round(d * 100))}% face aos ${fmt(state.prevTotal)} gastos ${when}`;
+    }
+  }
+  const topLines = [
+    el('p', { class: 'b-label' }, monthly ? 'Gasto da casa no mês' : 'Gasto total do grupo'),
+    el('p', { class: 'b-total' }, fmt(totalAll)),
+    cmp ? el('p', { class: 'b-cmp' }, cmp) : null,
+  ];
   if (rows.length) {
     const r = totalSpentBudgeted / totalLimit;
-    head.replaceChildren(
-      el('p', { class: 'b-label' }, monthly ? 'Gasto do orçamento este mês' : 'Gasto do orçamento do grupo'),
-      el('p', { class: 'b-total' }, fmt(totalSpentBudgeted), el('span', {}, ` de ${fmt(totalLimit)}`)),
+    head.replaceChildren(...topLines,
+      el('p', { class: 'b-label b-gap' }, 'Orçamento', el('span', { class: 'b-of' }, ` ${fmt(totalSpentBudgeted)} de ${fmt(totalLimit)}`)),
       budgetBar(r, expectedRatio(totalFixed, totalLimit, pace), statusOf(r, expectedRatio(totalFixed, totalLimit, pace), isCurrent)),
       el('p', { class: 'b-sub' },
         totalLimit - totalSpentBudgeted >= 0 ? `Restam ${fmt(totalLimit - totalSpentBudgeted)}` : `Acima em ${fmt(totalSpentBudgeted - totalLimit)}`,
         totalAll > totalSpentBudgeted ? ` · ${fmt(totalAll - totalSpentBudgeted)} em categorias sem limite` : ''),
     );
   } else {
-    head.replaceChildren(
-      el('p', { class: 'b-label' }, monthly ? 'Ainda sem limites para este grupo' : 'Ainda sem orçamento para este grupo'),
-      el('p', { class: 'b-sub' }, isArchived() ? 'Grupo arquivado.' : 'Toca em + para definir o primeiro limite de uma categoria.'),
+    head.replaceChildren(...topLines,
+      el('p', { class: 'b-sub' }, isArchived() ? 'Grupo arquivado.'
+        : 'Ainda sem limites. Toca em + para definir o primeiro limite de uma categoria.'),
     );
   }
   $('#budget-period').textContent = monthly ? 'Limites mensais · cada mês começa do zero' : 'Limites para o período todo do grupo';
@@ -770,7 +818,7 @@ function renderBudget() {
     el('li', (isArchived() || id == null) ? { class: 'readonly' } : { onclick: () => openBudget(null, id) },
       el('div', { class: 'item-main' },
         el('div', { class: 'item-desc' }, id == null ? 'Por classificar' : catName(id) ?? '?'),
-        el('div', { class: 'item-meta' }, id == null ? 'Classifica estas despesas no separador Despesas'
+        el('div', { class: 'item-meta' }, id == null ? 'Classifica estas despesas em Movimentos'
           : isArchived() ? 'Sem limite' : 'Sem limite · toca para definir')),
       el('div', { class: 'item-amount' }, fmt(v)))));
 }

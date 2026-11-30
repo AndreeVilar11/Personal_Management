@@ -48,19 +48,21 @@
     </div>
 
     <section id="tab-expenses" class="tab">
-      <div class="balance-card" id="balance-card">
-        <p class="balance-label" id="balance-label">A calcular…</p>
-        <p class="balance-amount" id="balance-amount"></p>
-        <button class="btn ghost" id="settle-btn" hidden>Registar acerto</button>
-        <button class="btn ghost" id="archive-btn" hidden>Arquivar grupo</button>
+      <div class="balance-card compact" id="balance-card">
+        <div class="balance-text">
+          <p class="balance-label" id="balance-label">A calcular…</p>
+          <p class="balance-amount" id="balance-amount"></p>
+        </div>
+        <div class="balance-actions">
+          <button class="btn ghost small" id="settle-btn" hidden>Acertar</button>
+          <button class="btn ghost small" id="archive-btn" hidden>Arquivar grupo</button>
+        </div>
       </div>
 
       <div class="banner" id="uncat-banner" hidden>
         <span id="uncat-text"></span>
         <button class="btn ghost small" id="uncat-btn">Classificar</button>
       </div>
-
-      <div class="summary" id="summary"></div>
 
       <div class="filters" role="group" aria-label="Filtrar despesas">
         <button type="button" data-filter="all">Todas</button>
@@ -74,17 +76,25 @@
 
     <section id="tab-budget" class="tab" hidden>
       <div class="b-card" id="budget-head"></div>
-      <p class="hint" id="budget-period"></p>
+
+      <p class="section-title">Orçamento por categoria</p>
+      <p class="hint left small" id="budget-period"></p>
       <ul class="b-list" id="budget-list"></ul>
       <p class="section-title" id="budget-free-title" hidden>Gasto em categorias sem limite</p>
       <ul class="list" id="budget-free"></ul>
+
+      <p class="section-title">Quem pagou</p>
+      <div class="summary" id="summary"></div>
+
+      <p class="section-title">As tuas pessoais · só tu vês</p>
+      <div class="b-card mine" id="mine-card"></div>
     </section>
 
     <button class="fab" id="fab" aria-label="Nova despesa">+</button>
 
     <nav class="tabbar">
-      <button class="tab-btn active" data-tab="expenses">Despesas</button>
-      <button class="tab-btn" data-tab="budget">Orçamento</button>
+      <button class="tab-btn active" data-tab="expenses">Movimentos</button>
+      <button class="tab-btn" data-tab="budget">Resumo</button>
     </nav>
   </div>
 
@@ -122,13 +132,6 @@
   <dialog id="expense-sheet" class="sheet">
     <form id="expense-form" method="dialog">
       <h2 id="expense-title">Nova despesa</h2>
-      <label>Descrição<input name="description" required maxlength="120" autocomplete="off" /></label>
-      <label>Valor (€)<input name="amount" inputmode="decimal" required placeholder="0,00" autocomplete="off" /></label>
-      <div class="cat-field">
-        <span class="field-label">Categoria</span>
-        <div class="chips" id="expense-cats"></div>
-        <p class="kind-hint" id="cat-hint"></p>
-      </div>
       <div class="kind">
         <div class="seg" role="group" aria-label="Tipo de despesa">
           <button type="button" data-kind="split">Dividir</button>
@@ -136,6 +139,13 @@
           <button type="button" data-kind="personal">Pessoal</button>
         </div>
         <p class="kind-hint" id="kind-hint"></p>
+      </div>
+      <label>Descrição<input name="description" required maxlength="120" autocomplete="off" /></label>
+      <label>Valor (€)<input name="amount" inputmode="decimal" required placeholder="0,00" autocomplete="off" /></label>
+      <div class="cat-field">
+        <span class="field-label">Categoria</span>
+        <div class="chips" id="expense-cats"></div>
+        <p class="kind-hint" id="cat-hint"></p>
       </div>
       <label class="switch" id="budget-row" hidden>
         <input type="checkbox" name="in_budget" />
@@ -218,10 +228,13 @@
         <span class="field-label">Categoria</span>
         <div class="chips" id="recurring-cats"></div>
       </div>
-      <label class="switch">
-        <input type="checkbox" name="joint" checked />
-        <span>Conta conjunta</span>
-      </label>
+      <div class="kind">
+        <div class="seg" role="group" aria-label="Tipo de despesa fixa">
+          <button type="button" data-rkind="split">Dividir</button>
+          <button type="button" data-rkind="joint">Conjunta</button>
+          <button type="button" data-rkind="personal">Pessoal</button>
+        </div>
+      </div>
       <label class="switch">
         <input type="checkbox" name="active" checked />
         <span>Ativa</span>

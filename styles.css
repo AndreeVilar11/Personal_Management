@@ -236,3 +236,26 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1
 .sheet-body h2 { margin: 0; font-size: 1.15rem; }
 .hint.left { text-align: left; margin: 0; }
 .sheet-body .list { margin: 0; }
+
+/* v6 — saldo compacto, categorias numa linha, resumo */
+.balance-card.compact { display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  text-align: left; padding: 14px 16px; }
+.balance-card.compact .balance-amount { font-size: 1.6rem; margin-top: 2px; }
+.balance-card.compact .btn { margin: 0; }
+.balance-actions { display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
+.chips { flex-wrap: nowrap; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none;
+  margin: 0 -20px; padding: 2px 20px 4px; -webkit-overflow-scrolling: touch; }
+.chips::-webkit-scrollbar { display: none; }
+.chip { flex: 0 0 auto; scroll-snap-align: start; white-space: nowrap; }
+.b-cmp { margin: -6px 0 0; color: var(--muted); font-size: .85rem; }
+.b-gap { margin-top: 16px !important; margin-bottom: 8px !important; }
+.b-of { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.hint.small { font-size: .82rem; margin: 2px 4px 8px; }
+.mine-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
+.mine-head span { color: var(--muted); font-size: .9rem; }
+.mine-head strong { font-size: 1.4rem; font-variant-numeric: tabular-nums; }
+.mine-row { display: flex; justify-content: space-between; font-size: .92rem; margin-top: 10px; }
+.mine-val { font-variant-numeric: tabular-nums; font-weight: 600; }
+.mine-bar { height: 4px; border-radius: 99px; background: var(--accent); opacity: .55; margin-top: 4px; }
+#tab-budget .summary { margin-top: 8px; }
+#tab-budget .b-list { margin-top: 0; }
