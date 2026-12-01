@@ -285,3 +285,37 @@ input, select { background: var(--field); }
   .seg button[aria-pressed="true"] { box-shadow: none; }
   .bar-pace { opacity: .85; }
 }
+
+/* RESUMO — secções agrupadas (v6.5) */
+.b-card.hero { border: 0; background: var(--surface); box-shadow: 0 1px 0 var(--line), 0 0 0 1px var(--line); }
+.block { margin-top: 28px; }
+.block-head { padding: 0 4px 10px; }
+.block-head h2 { margin: 0; font-size: 1.12rem; font-weight: 700; letter-spacing: -.01em; }
+.block-head p { margin: 3px 0 0; font-size: .84rem; color: var(--muted); line-height: 1.35; }
+.group-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; margin: 0; }
+.group-card.pad { padding: 16px; }
+.group-card .b-list { margin: 0; gap: 0; }
+.group-card .b-row { border: 0; border-radius: 0; border-top: 1px solid var(--line); background: none; }
+.group-card .b-row:first-child { border-top: 0; }
+.list.flat { border: 0; border-radius: 0; margin: 0; background: none; }
+.group-card > .list.flat { border-top: 1px solid var(--line); }
+.group-card > .list.flat:first-child, ul.list.flat.group-card { border-top: 0; }
+ul.list.flat.group-card { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.group-label { margin: 0; padding: 14px 16px 6px; font-size: .78rem; font-weight: 600; color: var(--muted);
+  border-top: 1px solid var(--line); }
+.group-label + .list.flat { border-top: 0; }
+.group-empty { margin: 0; padding: 16px; color: var(--muted); font-size: .9rem; }
+#tab-budget .b-list:empty + .group-label { border-top: 0; }
+.group-card .b-list:empty ~ .list.flat { border-top: 0; }
+
+/* MOVIMENTOS — mesmo estilo de secções (v6.5) */
+#tab-expenses .block { margin-top: 24px; }
+#tab-expenses .filters { margin: 0 0 12px; }
+#tab-expenses .list { margin: 0; }
+#tab-expenses .banner { margin-top: 12px; }
+.list .day-head { font-weight: 600; font-size: .76rem; letter-spacing: .01em; padding: 8px 16px; }
+
+/* Consistência final (v6.5): menu e folhas com o mesmo estilo */
+.drawer-section { text-transform: none; letter-spacing: 0; font-size: .8rem; font-weight: 600; margin: 18px 10px 6px; }
+.sheet .hint, .sheet-body .hint { text-align: left; margin: 0; }
+.section-title { text-transform: none; letter-spacing: 0; font-size: .8rem; font-weight: 600; }

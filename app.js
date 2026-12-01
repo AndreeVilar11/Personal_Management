@@ -167,7 +167,7 @@ async function refresh() {
   let prevQ = Promise.resolve({ data: null });
   if (isDefaultGroup()) {
     const ps = isoDate(new Date(state.month.getFullYear(), state.month.getMonth() - 1, 1));
-    prevQ = sb.from('expenses').select('amount,personal,in_budget').eq('group_id', gid)
+    prevQ = sb.from('expenses').select('amount,personal,in_budget,spent_on').eq('group_id', gid)
       .gte('spent_on', ps).lt('spent_on', isoDate(state.month));
   }
   const [bal, exp, set, rec, cats, use, sug, unc, bud, prev] = await Promise.all([
@@ -183,8 +183,12 @@ async function refresh() {
     sb.from('budgets').select('*').eq('group_id', gid),
     prevQ,
   ]);
-  state.prevTotal = prev.data ? prev.data.filter((e) => !e.personal || e.in_budget)
-    .reduce((s, e) => s + Number(e.amount), 0) : null;
+  const prevCounted = prev.data ? prev.data.filter((e) => !e.personal || e.in_budget) : null;
+  state.prevTotal = prevCounted ? prevCounted.reduce((s, e) => s + Number(e.amount), 0) : null;
+  // até ao mesmo dia do mês anterior (para comparar um mês ainda a decorrer de forma justa)
+  const today = new Date().getDate();
+  state.prevSameDay = prevCounted ? prevCounted
+    .filter((e) => Number(e.spent_on.slice(8, 10)) <= today).reduce((s, e) => s + Number(e.amount), 0) : null;
   state.budgets = bud.data ?? [];
   state.categories = cats.data ?? [];
   state.usage = new Map((use.data ?? []).map((u) => [u.category_id, u.n]));
@@ -226,13 +230,14 @@ function render() {
   $('#next-month').disabled =
     state.month.getFullYear() === now.getFullYear() && state.month.getMonth() === now.getMonth();
   $('#archived-banner').hidden = !isArchived();
+  $('#list-help').textContent = isArchived() ? 'Grupo arquivado: só consulta.'
+    : 'Toca numa despesa para a editar ou apagar. Os acertos também aparecem aqui.';
   $('#drawer-recurring').hidden = !monthly;
   // as despesas pessoais só existem no grupo Casa
   // fora da Casa tudo é partilhado: os filtros não acrescentam nada
   document.querySelector('.filters').hidden = !monthly;
   if (!monthly) state.filter = 'all';
-  $('#mine-title').hidden = !monthly;
-  $('#mine-card').hidden = !monthly;
+  $('#mine-block').hidden = !monthly;
   showTab(state.tab);
   renderDrawer();
   renderBalance();
@@ -275,14 +280,16 @@ const isMine = (e) => e.paid_by === state.user.id;
 function renderSummary() {
   const shared = state.expenses.filter((e) => !e.personal);
   const budgetPersonal = state.expenses.filter((e) => e.personal && e.in_budget);
-  const cards = [
-    ...state.members.map((m) =>
-      el('div', {}, el('span', {}, `Dividido · pago por ${m.name}`),
-        el('strong', {}, fmt(sum(shared.filter((e) => !e.joint && e.paid_by === m.user_id)))))),
-    el('div', {}, el('span', {}, 'Conta conjunta'), el('strong', {}, fmt(sum(shared.filter((e) => e.joint))))),
-    isDefaultGroup() ? el('div', {}, el('span', {}, 'Pessoais no orçamento'), el('strong', {}, fmt(sum(budgetPersonal)))) : null,
-  ];
-  $('#summary').replaceChildren(...cards.filter(Boolean));
+  const row = (label, value, sub) => el('li', { class: 'readonly' },
+    el('div', { class: 'item-main' }, el('div', { class: 'item-desc' }, label),
+      sub ? el('div', { class: 'item-meta' }, sub) : null),
+    el('div', { class: 'item-amount' }, fmt(value)));
+  fill($('#summary'),
+    ...state.members.map((m) => row(m.user_id === state.user.id ? `${m.name} (tu)` : m.name,
+      sum(shared.filter((e) => !e.joint && e.paid_by === m.user_id)), 'Despesas divididas')),
+    row('Conta conjunta', sum(shared.filter((e) => e.joint))),
+    isDefaultGroup() ? row('Pessoais no orçamento', sum(budgetPersonal), 'Marcadas por cada um para o orçamento') : null,
+  );
 }
 
 /** As tuas pessoais (só tu vês): total e divisão por categoria. */
@@ -691,6 +698,7 @@ const recCat = categoryPicker($('#recurring-cats'));
 function setRecKind(kind) {
   recForm.dataset.kind = kind;
   recForm.querySelectorAll('[data-rkind]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.rkind === kind)));
+  $('#rkind-hint').textContent = KIND_HINT[kind]();
 }
 recForm.querySelectorAll('[data-rkind]').forEach((b) => b.addEventListener('click', () => setRecKind(b.dataset.rkind)));
 function openRecurring(r = null) {
@@ -778,11 +786,14 @@ function renderBudget() {
   const head = $('#budget-head');
   let cmp = null;
   if (state.prevTotal != null) {
-    if (state.prevTotal === 0) cmp = 'Sem gastos no mês anterior';
+    const prevName = new Intl.DateTimeFormat('pt-PT', { month: 'long' })
+      .format(new Date(state.month.getFullYear(), state.month.getMonth() - 1, 1));
+    const base = isCurrent ? state.prevSameDay : state.prevTotal;
+    const label = isCurrent ? `ao mesmo dia de ${prevName}` : `a ${prevName}`;
+    if (!base) cmp = `Sem gastos registados até ao mesmo dia de ${prevName}.`;
     else {
-      const d = (totalAll - state.prevTotal) / state.prevTotal;
-      const when = isCurrent ? 'no mês anterior completo' : 'no mês anterior';
-      cmp = `${d >= 0 ? '+' : '−'}${Math.abs(Math.round(d * 100))}% face aos ${fmt(state.prevTotal)} gastos ${when}`;
+      const d = (totalAll - base) / base;
+      cmp = `${d >= 0 ? '+' : '−'}${Math.abs(Math.round(d * 100))}% face ${label} (${fmt(base)})`;
     }
   }
   const topLines = [
@@ -805,7 +816,8 @@ function renderBudget() {
         : 'Ainda sem limites. Toca em + para definir o primeiro limite de uma categoria.'),
     );
   }
-  $('#budget-period').textContent = monthly ? 'Limites mensais · cada mês começa do zero' : 'Limites para o período todo do grupo';
+  $('#budget-period').textContent = isArchived() ? 'Grupo arquivado: só consulta.'
+    : `${monthly ? 'Limite mensal por categoria' : 'Limite para o período todo do grupo'}. Toca numa categoria para definir ou alterar o limite.`;
 
   // Categorias com limite
   const list = $('#budget-list');
@@ -828,13 +840,14 @@ function renderBudget() {
   const withLimit = new Set(state.budgets.map((b) => b.category_id));
   const free = [...spentBy.entries()].filter(([id]) => !withLimit.has(id))
     .sort((x, y) => y[1] - x[1]);
-  $('#budget-free-title').hidden = free.length === 0;
+  $('#budget-free-title').hidden = free.length === 0 || rows.length === 0;
+  $('#budget-empty').hidden = rows.length > 0 || free.length > 0;
   $('#budget-free').replaceChildren(...free.map(([id, v]) =>
     el('li', (isArchived() || id == null) ? { class: 'readonly' } : { onclick: () => openBudget(null, id) },
       el('div', { class: 'item-main' },
         el('div', { class: 'item-desc' }, id == null ? 'Por classificar' : catName(id) ?? '?'),
         el('div', { class: 'item-meta' }, id == null ? 'Classifica estas despesas em Movimentos'
-          : isArchived() ? 'Sem limite' : 'Sem limite · toca para definir')),
+          : isArchived() ? 'Sem limite' : 'Toca para definir um limite')),
       el('div', { class: 'item-amount' }, fmt(v)))));
 }
 

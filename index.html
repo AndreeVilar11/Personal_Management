@@ -66,30 +66,52 @@
         <button class="btn ghost small" id="uncat-btn">Classificar</button>
       </div>
 
-      <div class="filters" role="group" aria-label="Filtrar despesas">
-        <button type="button" data-filter="all">Todas</button>
-        <button type="button" data-filter="shared">Partilhadas</button>
-        <button type="button" data-filter="mine">Só minhas</button>
-      </div>
-
-      <ul class="list" id="expense-list"></ul>
-      <p class="empty" id="empty" hidden>Sem despesas neste mês. Carrega em + para registar.</p>
+      <section class="block">
+        <header class="block-head">
+          <h2>Despesas</h2>
+          <p id="list-help">Toca numa despesa para a editar ou apagar.</p>
+        </header>
+        <div class="filters" role="group" aria-label="Filtrar despesas">
+          <button type="button" data-filter="all">Todas</button>
+          <button type="button" data-filter="shared">Partilhadas</button>
+          <button type="button" data-filter="mine">Só minhas</button>
+        </div>
+        <ul class="list" id="expense-list"></ul>
+        <p class="empty" id="empty" hidden>Sem despesas neste mês. Carrega em + para registar.</p>
+      </section>
     </section>
 
     <section id="tab-budget" class="tab" hidden>
-      <div class="b-card" id="budget-head"></div>
+      <div class="b-card hero" id="budget-head"></div>
 
-      <p class="section-title">Orçamento por categoria</p>
-      <p class="hint left small" id="budget-period"></p>
-      <ul class="b-list" id="budget-list"></ul>
-      <p class="section-title" id="budget-free-title" hidden>Gasto em categorias sem limite</p>
-      <ul class="list" id="budget-free"></ul>
+      <section class="block">
+        <header class="block-head">
+          <h2>Orçamento</h2>
+          <p id="budget-period"></p>
+        </header>
+        <div class="group-card" id="budget-group">
+          <ul class="b-list" id="budget-list"></ul>
+          <p class="group-label" id="budget-free-title" hidden>Sem limite</p>
+          <ul class="list flat" id="budget-free"></ul>
+          <p class="group-empty" id="budget-empty" hidden>Ainda não há gastos neste período.</p>
+        </div>
+      </section>
 
-      <p class="section-title">Quem pagou</p>
-      <div class="summary" id="summary"></div>
+      <section class="block">
+        <header class="block-head">
+          <h2>Quem pagou</h2>
+          <p>De onde saiu o dinheiro gasto neste período.</p>
+        </header>
+        <ul class="list flat group-card" id="summary"></ul>
+      </section>
 
-      <p class="section-title" id="mine-title">As tuas pessoais · só tu vês</p>
-      <div class="b-card mine" id="mine-card"></div>
+      <section class="block" id="mine-block">
+        <header class="block-head">
+          <h2>As tuas pessoais</h2>
+          <p>Só tu vês esta secção.</p>
+        </header>
+        <div class="group-card pad" id="mine-card"></div>
+      </section>
     </section>
 
     <button class="fab" id="fab" aria-label="Nova despesa">+</button>
@@ -209,7 +231,7 @@
   <dialog id="recurring-manager" class="sheet">
     <div class="sheet-body">
       <h2>Despesas fixas</h2>
-      <p class="hint left">Lançadas automaticamente no grupo Casa, no dia indicado de cada mês. Para criar uma, liga "Repetir todos os meses" ao registar uma despesa, ou usa o botão abaixo.</p>
+      <p class="hint left">Lançadas automaticamente na Casa, no dia indicado de cada mês. Toca numa fixa para a alterar ou pausar.</p>
       <ul class="list" id="recurring-list"></ul>
       <p class="empty" id="recurring-empty">Ainda não há despesas fixas.</p>
       <div class="sheet-actions">
@@ -223,19 +245,20 @@
   <dialog id="recurring-sheet" class="sheet">
     <form id="recurring-form" method="dialog">
       <h2 id="recurring-title">Nova despesa fixa</h2>
-      <label>Descrição<input name="description" required maxlength="120" autocomplete="off" /></label>
-      <label>Valor (€)<input name="amount" inputmode="decimal" required placeholder="0,00" autocomplete="off" /></label>
-      <label>Dia do mês (1–28)<input name="day_of_month" type="number" min="1" max="28" required /></label>
-      <div class="cat-field">
-        <span class="field-label">Categoria</span>
-        <div class="chips" id="recurring-cats"></div>
-      </div>
       <div class="kind">
         <div class="seg" role="group" aria-label="Tipo de despesa fixa">
           <button type="button" data-rkind="split">Dividir</button>
           <button type="button" data-rkind="joint">Conjunta</button>
           <button type="button" data-rkind="personal">Pessoal</button>
         </div>
+        <p class="kind-hint" id="rkind-hint"></p>
+      </div>
+      <label>Descrição<input name="description" required maxlength="120" autocomplete="off" /></label>
+      <label>Valor (€)<input name="amount" inputmode="decimal" required placeholder="0,00" autocomplete="off" /></label>
+      <label>Dia do mês (1–28)<input name="day_of_month" type="number" min="1" max="28" required /></label>
+      <div class="cat-field">
+        <span class="field-label">Categoria</span>
+        <div class="chips" id="recurring-cats"></div>
       </div>
       <label class="switch">
         <input type="checkbox" name="active" checked />
