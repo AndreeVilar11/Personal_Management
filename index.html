@@ -37,8 +37,10 @@
         <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
       </button>
       <button class="group-title" id="group-title" aria-label="Mudar de grupo"></button>
-      <span class="icon-btn" aria-hidden="true"></span>
+      <button class="icon-btn" id="topbar-action" aria-label="Editar lista" hidden>⋯</button>
+      <span class="icon-btn" id="topbar-spacer" aria-hidden="true"></span>
     </header>
+    <div id="mod-finance">
     <div class="periodbar">
       <button class="icon-btn" id="prev-month" aria-label="Mês anterior">‹</button>
       <span id="month-label"></span>
@@ -120,6 +122,42 @@
       <button class="tab-btn active" data-tab="expenses">Movimentos</button>
       <button class="tab-btn" data-tab="budget">Resumo</button>
     </nav>
+    </div>
+
+    <!-- MÓDULO COMPRAS -->
+    <div id="mod-shopping" hidden>
+      <section class="tab shop">
+        <form id="shop-add" class="shop-add" autocomplete="off">
+          <input id="shop-input" name="item" placeholder="Adicionar artigo… (ex.: 6 Leite)" enterkeyhint="done" autocapitalize="sentences" />
+          <button type="submit" class="shop-add-btn" aria-label="Adicionar">+</button>
+        </form>
+        <ul class="suggest" id="shop-suggest" hidden></ul>
+        <div class="habituais" id="shop-habituais"></div>
+
+        <section class="block">
+          <header class="block-head">
+            <h2>Por comprar</h2>
+            <p>Toca no círculo quando meteres no carrinho. Toca no nome para a quantidade e notas.</p>
+          </header>
+          <ul class="list" id="shop-pending"></ul>
+          <p class="empty" id="shop-empty" hidden>Nada por comprar. Escreve acima ou toca num habitual.</p>
+        </section>
+
+        <section class="block" id="shop-cart-block" hidden>
+          <header class="block-head row">
+            <h2 id="shop-cart-title">No carrinho</h2>
+            <button class="text-btn accent" id="shop-clear" type="button">Limpar comprados</button>
+          </header>
+          <ul class="list" id="shop-cart"></ul>
+        </section>
+      </section>
+
+      <div class="finish-bar" id="shop-finish" hidden>
+        <span>Compras concluídas</span>
+        <button class="btn primary small" id="shop-expense" type="button">Registar despesa</button>
+        <button class="icon-btn" id="shop-finish-close" type="button" aria-label="Fechar">×</button>
+      </div>
+    </div>
   </div>
 
   <!-- MENU LATERAL -->
@@ -132,10 +170,18 @@
 
       <p class="drawer-section">Módulos</p>
       <ul class="drawer-list">
-        <li><button class="drawer-item active"><span>Finanças</span></button></li>
+        <li><button class="drawer-item" data-module="finance"><span>Finanças</span></button></li>
         <li><button class="drawer-item sub" id="drawer-recurring"><span>Despesas fixas</span></button></li>
+        <li><button class="drawer-item" data-module="shopping"><span>Compras</span><small id="shop-total-count"></small></button></li>
       </ul>
 
+      <div id="drawer-shopping" hidden>
+        <p class="drawer-section">Listas</p>
+        <ul class="drawer-list" id="drawer-lists"></ul>
+        <button class="drawer-item add" id="new-list"><span>+ Nova lista</span></button>
+      </div>
+
+      <div id="drawer-finance">
       <p class="drawer-section">Grupos</p>
       <ul class="drawer-list" id="drawer-groups"></ul>
       <button class="drawer-item add" id="new-group"><span>+ Novo grupo</span></button>
@@ -144,6 +190,7 @@
         <span>Arquivados <small id="archived-count"></small></span><span aria-hidden="true">▾</span>
       </button>
       <ul class="drawer-list archived" id="drawer-archived" hidden></ul>
+      </div>
 
       <div class="drawer-foot">
         <span id="drawer-user"></span>
@@ -239,6 +286,41 @@
         <button class="btn primary" type="button" data-close>Fechar</button>
       </div>
     </div>
+  </dialog>
+
+  <!-- FOLHA: ARTIGO DE COMPRAS -->
+  <dialog id="item-sheet" class="sheet">
+    <form id="item-form" method="dialog">
+      <h2>Artigo</h2>
+      <label>Nome<input name="name" required maxlength="80" autocomplete="off" /></label>
+      <label>Quantidade<input name="quantity" inputmode="decimal" placeholder="Opcional" autocomplete="off" /></label>
+      <label>Nota<input name="note" maxlength="120" placeholder="Opcional (ex.: meio-gordo, marca)" autocomplete="off" /></label>
+      <p class="error" id="item-error" role="alert"></p>
+      <div class="sheet-actions">
+        <button class="btn danger" type="button" id="item-delete">Apagar</button>
+        <button class="btn" type="button" data-close>Cancelar</button>
+        <button class="btn primary" type="submit">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- FOLHA: LISTA DE COMPRAS -->
+  <dialog id="list-sheet" class="sheet">
+    <form id="list-form" method="dialog">
+      <h2 id="list-title">Nova lista</h2>
+      <label>Nome<input name="name" required maxlength="40" placeholder="ex.: Bricolage" autocomplete="off" /></label>
+      <div class="cat-field">
+        <span class="field-label">Categoria da despesa</span>
+        <div class="chips" id="list-cats"></div>
+        <p class="kind-hint">Usada ao registar a despesa no fim das compras.</p>
+      </div>
+      <p class="error" id="list-error" role="alert"></p>
+      <div class="sheet-actions">
+        <button class="btn danger" type="button" id="list-delete" hidden>Apagar</button>
+        <button class="btn" type="button" data-close>Cancelar</button>
+        <button class="btn primary" type="submit">Guardar</button>
+      </div>
+    </form>
   </dialog>
 
   <!-- FOLHA: RECORRENTE -->
