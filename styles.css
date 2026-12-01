@@ -423,3 +423,7 @@ ul.list.flat.group-card { border: 1px solid var(--line); border-radius: var(--ra
 #task-who button[aria-pressed="true"] { background: var(--seg-on); color: var(--accent); box-shadow: 0 1px 3px rgb(0 0 0 / .12); }
 #task-when .chip[aria-pressed="true"], #task-repeat .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
 #home-tasks .check { pointer-events: auto; }
+.split-seg { margin-top: 2px; }
+.split-seg button { border: 0; background: none; padding: 8px 4px; border-radius: 9px; font-weight: 600; font-size: .88rem; color: var(--muted); }
+.split-seg button[aria-pressed="true"] { background: var(--seg-on); color: var(--accent); box-shadow: 0 1px 3px rgb(0 0 0 / .12); }
+@media (prefers-color-scheme: dark) { .split-seg button[aria-pressed="true"] { box-shadow: none; } }

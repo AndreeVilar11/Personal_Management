@@ -365,7 +365,10 @@ function expenseItem(e, { showPayer = true } = {}) {
   let meta;
   if (e.personal) meta = isMine(e) ? 'Pessoal' : `Pessoal · ${nameOf(e.paid_by)}`;
   else if (e.joint) meta = 'Conta conjunta';
-  else meta = `Dividido · pago por ${nameOf(e.paid_by)}`;
+  else if (e.split === 'full') {
+    const debtor = state.members.find((m) => m.user_id !== e.paid_by);
+    meta = `${debtor ? (debtor.user_id === state.user.id ? 'Deves tudo' : `${debtor.name} deve tudo`) : 'Deve tudo'} · pago por ${nameOf(e.paid_by)}`;
+  } else meta = `Dividido · pago por ${nameOf(e.paid_by)}`;
   if (!showPayer && e.personal) meta = null;
   const cat = catName(e.category_id);
   const catNode = cat ? el('span', { class: 'cat' }, cat)
@@ -601,13 +604,36 @@ const KIND_HINT = {
 };
 function setKind(kind) {
   expForm.dataset.kind = kind;
-  expForm.querySelectorAll('.seg button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.kind === kind)));
-  $('#kind-hint').textContent = KIND_HINT[kind]();
+  expForm.querySelectorAll('[data-kind]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.kind === kind)));
   $('#budget-row').hidden = kind !== 'personal';
   $('#paid-by-row').hidden = kind === 'personal';
+  $('#split-row').hidden = kind !== 'split';
+  updateSplit();
   updateRepeatRow();
 }
-expForm.querySelectorAll('.seg button').forEach((b) => b.addEventListener('click', () => setKind(b.dataset.kind)));
+expForm.querySelectorAll('[data-kind]').forEach((b) => b.addEventListener('click', () => setKind(b.dataset.kind)));
+
+/** "Metade cada" ou "o outro deve tudo": os nomes acompanham quem pagou (em "Mais opções"). */
+function setSplit(split) { expForm.dataset.split = split; updateSplit(); }
+function updateSplit() {
+  const kind = expForm.dataset.kind;
+  const split = expForm.dataset.split || 'half';
+  expForm.querySelectorAll('[data-split]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.split === split)));
+  const payerId = expForm.elements.paid_by.value || state.user?.id;
+  const debtor = state.members.find((m) => m.user_id !== payerId);
+  const payer = state.members.find((m) => m.user_id === payerId);
+  const iPaid = payerId === state.user?.id;
+  $('#split-full-btn').textContent = debtor ? (debtor.user_id === state.user?.id ? 'Devo tudo' : `${debtor.name} deve tudo`) : 'Deve tudo';
+  if (kind === 'split' && split === 'full') {
+    $('#kind-hint').textContent = iPaid
+      ? `Pagaste tu; ${debtor?.name ?? 'o outro'} fica a dever o valor total.`
+      : `Pagou ${payer?.name ?? 'o outro'}; ficas a dever o valor total.`;
+  } else {
+    $('#kind-hint').textContent = KIND_HINT[kind]?.() ?? '';
+  }
+}
+expForm.querySelectorAll('[data-split]').forEach((b) => b.addEventListener('click', () => setSplit(b.dataset.split)));
+expForm.elements.paid_by.addEventListener('change', updateSplit);
 expForm.elements.spent_on.addEventListener('change', updateRepeatRow);
 
 /** "Repetir todos os meses": só em despesas novas, no grupo Casa, e não pessoais. */
@@ -636,6 +662,7 @@ function openExpense(e = null, defaultKind = 'split') {
   expForm.elements.spent_on.value = e?.spent_on ?? today();
   sel.value = e?.paid_by ?? state.user.id;
   expForm.elements.repeat.checked = false;
+  expForm.dataset.split = e?.split ?? 'half';
   const allowPersonal = isDefaultGroup() || !!e?.personal;
   expForm.querySelector('[data-kind=personal]').hidden = !allowPersonal;
   expForm.querySelector('.seg').classList.toggle('two', !allowPersonal);
@@ -674,6 +701,7 @@ expForm.addEventListener('submit', async (ev) => {
     in_budget: kind === 'personal' && f.in_budget.checked,
     spent_on: f.spent_on.value,
     paid_by: kind === 'personal' ? state.user.id : f.paid_by.value,
+    split: kind === 'split' ? (expForm.dataset.split || 'half') : 'half',
   };
   const btn = expForm.querySelector('[type=submit]');
   btn.disabled = true;
@@ -685,7 +713,7 @@ expForm.addEventListener('submit', async (ev) => {
     const d = new Date(row.spent_on + 'T12:00');
     const { data: rec, error: recErr } = await sb.from('recurring_expenses').insert({
       description: row.description, amount, day_of_month: Math.min(d.getDate(), 28),
-      joint: row.joint, personal: row.personal, paid_by: row.paid_by, category_id, active: true,
+      joint: row.joint, personal: row.personal, split: row.split, paid_by: row.paid_by, category_id, active: true,
     }).select().single();
     error = recErr;
     if (!error) {
