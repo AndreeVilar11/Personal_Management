@@ -66,7 +66,8 @@ const state = {
   budgets: [],       // limites do grupo atual [{id, category_id, amount}]
   editingBudget: null,
   filter: 'all',     // lista de despesas: all | shared | mine
-  module: lsGet('module') || 'finance', // finance | shopping
+  module: lsGet('module') || 'home', // home | finance | shopping
+  home: { budgets: [], expenses: [] }, // dados da Casa no mês corrente (para o Início)
   lists: [], items: [], frequent: [],     // compras
   listId: lsGet('listId'),
   finishDismissed: new Set(),
@@ -81,7 +82,7 @@ const myBalance = (gid) => Number(state.allBalances.find((b) => b.group_id === g
 function selectGroup(id) {
   state.groupId = id;
   try { localStorage.setItem('groupId', id); } catch { /* sem armazenamento */ }
-  $('#drawer').close();
+  closePickers();
   refresh();
 }
 const catName = (id) => state.categories.find((c) => c.id === id)?.name;
@@ -162,6 +163,7 @@ async function refresh() {
     state.groupId = state.groups.find((g) => g.is_default)?.id ?? null;
   }
   const gid = state.groupId;
+  const homeP = loadHome();
   // Casa: vista por mês. Outros grupos: o período todo.
   let expQ = sb.from('expenses').select('*').eq('group_id', gid);
   let setQ = sb.from('settlements').select('*').eq('group_id', gid);
@@ -199,6 +201,7 @@ async function refresh() {
     .filter((e) => Number(e.spent_on.slice(8, 10)) <= today).reduce((s, e) => s + Number(e.amount), 0) : null;
   state.budgets = bud.data ?? [];
   await shopP;
+  await homeP;
   state.categories = cats.data ?? [];
   state.usage = new Map((use.data ?? []).map((u) => [u.category_id, u.n]));
   state.suggest = new Map((sug.data ?? []).map((s) => [s.key, s.category_id]));
@@ -232,10 +235,19 @@ function subscribe() {
 // ---------- desenho ----------
 function render() {
   const shop = state.module === 'shopping';
-  $('#mod-finance').hidden = shop;
+  const home = state.module === 'home';
+  $('#mod-finance').hidden = shop || home;
   $('#mod-shopping').hidden = !shop;
+  $('#mod-home').hidden = !home;
   $('#topbar-action').hidden = !shop;
   $('#topbar-spacer').hidden = shop;
+  $('#group-title').classList.toggle('nodrop', home);
+  if (home) {
+    $('#group-title').textContent = 'Família Da Costa Vilar';
+    renderHome();
+    renderDrawer();
+    return;
+  }
   if (shop) {
     $('#group-title').textContent = currentList()?.name ?? 'Compras';
     renderShopping();
@@ -254,7 +266,6 @@ function render() {
   $('#archived-banner').hidden = !isArchived();
   $('#list-help').textContent = isArchived() ? 'Grupo arquivado: só consulta.'
     : 'Toca numa despesa para a editar ou apagar. Os acertos também aparecem aqui.';
-  $('#drawer-recurring').hidden = !monthly;
   // as despesas pessoais só existem no grupo Casa
   // fora da Casa tudo é partilhado: os filtros não acrescentam nada
   document.querySelector('.filters').hidden = !monthly;
@@ -413,26 +424,32 @@ function renderRecurring() {
 // ---------- navegação ----------
 function showTab(tab) {
   state.tab = tab;
-  document.querySelectorAll('.tab-btn').forEach((x) => x.classList.toggle('active', x.dataset.tab === tab));
+  document.querySelectorAll('.tab-btn').forEach((x) => {
+    x.classList.toggle('active', x.dataset.tab === tab);
+    x.setAttribute('aria-pressed', String(x.dataset.tab === tab));
+  });
   $('#tab-expenses').hidden = tab !== 'expenses';
   $('#tab-budget').hidden = tab !== 'budget';
   $('#fab').hidden = isArchived();
   $('#fab').setAttribute('aria-label', tab === 'budget' ? 'Definir limite' : 'Nova despesa');
 }
 
-// ---------- menu lateral ----------
+// ---------- folhas de escolha e barra de módulos ----------
+function closePickers() {
+  ['#group-sheet', '#list-pick-sheet'].forEach((s) => { if ($(s).open) $(s).close(); });
+}
+
+/** Barra de módulos e conteúdo das folhas de escolha (grupos e listas). */
 function renderDrawer() {
-  const shop = state.module === 'shopping';
   document.querySelectorAll('[data-module]').forEach((b) => b.classList.toggle('active', b.dataset.module === state.module));
-  $('#drawer-shopping').hidden = !shop;
-  $('#drawer-finance').hidden = shop;
-  $('#drawer-recurring').hidden = shop || !isDefaultGroup();
   const pendingAll = state.items.filter((i) => !i.checked).length;
   $('#shop-total-count').textContent = pendingAll ? String(pendingAll) : '';
+  const tick = (on) => el('span', { class: `tick${on ? ' on' : ''}`, 'aria-hidden': 'true' }, on ? '✓' : '');
   fill($('#drawer-lists'), ...state.lists.map((l) => {
     const n = state.items.filter((i) => i.list_id === l.id && !i.checked).length;
-    return el('li', {}, el('button', { class: `drawer-item${shop && l.id === state.listId ? ' active' : ''}`,
-      onclick: () => selectList(l.id) }, el('span', {}, l.name), el('small', {}, n ? String(n) : '')));
+    const on = l.id === state.listId;
+    return el('li', {}, el('button', { class: `row-btn${on ? ' active' : ''}`, type: 'button', onclick: () => selectList(l.id) },
+      tick(on), el('span', {}, l.name), el('small', {}, n ? `${n} por comprar` : '')));
   }));
   const open = state.groups.filter((g) => !g.archived_at)
     .sort((x, y) => (y.is_default - x.is_default) || x.created_at.localeCompare(y.created_at));
@@ -440,28 +457,31 @@ function renderDrawer() {
     .sort((x, y) => y.archived_at.localeCompare(x.archived_at));
   const groupRow = (g) => {
     const b = myBalance(g.id);
-    const label = Math.abs(b) < 0.005 ? 'quites' : b > 0 ? `+${fmt(b)}` : `−${fmt(-b)}`;
+    const on = g.id === state.groupId;
+    const label = g.archived_at ? 'arquivado' : Math.abs(b) < 0.005 ? 'quites' : b > 0 ? `+${fmt(b)}` : `−${fmt(-b)}`;
     return el('li', {},
-      el('button', { class: `drawer-item${g.id === state.groupId ? ' active' : ''}`, onclick: () => selectGroup(g.id) },
-        el('span', {}, g.name),
-        el('small', { class: Math.abs(b) < 0.005 ? '' : b > 0 ? 'pos' : 'neg' }, g.archived_at ? 'arquivado' : label)));
+      el('button', { class: `row-btn${on ? ' active' : ''}`, type: 'button', onclick: () => selectGroup(g.id) },
+        tick(on), el('span', {}, g.name),
+        el('small', { class: g.archived_at || Math.abs(b) < 0.005 ? '' : b > 0 ? 'pos' : 'neg' }, label)));
   };
-  $('#drawer-groups').replaceChildren(...open.map(groupRow));
-  $('#drawer-archived').replaceChildren(...archived.map(groupRow));
-  $('#archived-count').textContent = archived.length ? `(${archived.length})` : '';
-  $('#archived-toggle').hidden = archived.length === 0;
-  $('#drawer-user').textContent = me()?.name ?? '';
+  fill($('#drawer-groups'), ...open.map(groupRow));
+  fill($('#drawer-archived'), ...archived.map(groupRow));
+  $('#archived-count').textContent = archived.length ? String(archived.length) : '0';
+  $('#recurring-count').textContent = String(state.recurring.length);
 }
-$('#menu-btn').addEventListener('click', () => { renderDrawer(); $('#drawer').showModal(); });
-$('#group-title').addEventListener('click', () => { renderDrawer(); $('#drawer').showModal(); });
-$('#drawer').addEventListener('click', (ev) => { if (ev.target === $('#drawer')) $('#drawer').close(); });
+$('#group-title').addEventListener('click', () => {
+  if (state.module === 'finance') { renderDrawer(); $('#group-sheet').showModal(); }
+  else if (state.module === 'shopping') { renderDrawer(); $('#list-pick-sheet').showModal(); }
+});
+// tocar fora de uma folha de escolha fecha-a
+document.querySelectorAll('dialog.picker').forEach((d) => d.addEventListener('click', (ev) => { if (ev.target === d) d.close(); }));
 $('#archived-toggle').addEventListener('click', () => {
   const list = $('#drawer-archived');
   list.hidden = !list.hidden;
   $('#archived-toggle').setAttribute('aria-expanded', String(!list.hidden));
 });
 $('#drawer-recurring').addEventListener('click', () => {
-  $('#drawer').close();
+  closePickers();
   renderRecurring();
   $('#recurring-manager').showModal();
 });
@@ -585,7 +605,7 @@ function updateRepeatRow() {
   const day = Math.min(d, 28);
   $('#repeat-hint').textContent = d > 28
     ? `Lançada no dia 28 de cada mês (os meses curtos não têm dia ${d}).`
-    : `Lançada automaticamente no dia ${day} de cada mês. Gere as fixas no menu.`;
+    : `Lançada automaticamente no dia ${day} de cada mês. Gere as fixas em «Casa ▾» → Despesas fixas.`;
 }
 
 function openExpense(e = null, defaultKind = 'split') {
@@ -972,7 +992,7 @@ async function loadShopping() {
 
 function setModule(m) {
   state.module = m; lsSet('module', m);
-  $('#drawer').close();
+  closePickers();
   render();
 }
 document.querySelectorAll('[data-module]').forEach((b) => b.addEventListener('click', () => setModule(b.dataset.module)));
@@ -980,7 +1000,7 @@ document.querySelectorAll('[data-module]').forEach((b) => b.addEventListener('cl
 function selectList(id) {
   state.listId = id; lsSet('listId', id);
   state.module = 'shopping'; lsSet('module', 'shopping');
-  $('#drawer').close();
+  closePickers();
   render();
 }
 
@@ -1168,7 +1188,7 @@ function openList(l = null) {
   $('#list-delete').hidden = !l;
   listForm.elements.name.value = l?.name ?? '';
   listCat.set(l?.category_id ?? null);
-  $('#drawer').close();
+  closePickers();
   $('#list-sheet').showModal();
 }
 $('#new-list').addEventListener('click', () => openList());
@@ -1196,6 +1216,96 @@ $('#list-delete').addEventListener('click', async () => {
   $('#list-sheet').close();
   state.listId = null;
   await loadShopping(); render();
+});
+
+// ---------- início ----------
+async function loadHome() {
+  const casa = state.groups.find((g) => g.is_default);
+  if (!casa) return;
+  const now = new Date();
+  const start = isoDate(new Date(now.getFullYear(), now.getMonth(), 1));
+  const end = isoDate(new Date(now.getFullYear(), now.getMonth() + 1, 1));
+  const [b, e] = await Promise.all([
+    sb.from('budgets').select('*').eq('group_id', casa.id),
+    sb.from('expenses').select('amount,category_id,personal,in_budget,recurring_id').eq('group_id', casa.id)
+      .gte('spent_on', start).lt('spent_on', end),
+  ]);
+  state.home = { budgets: b.data ?? [], expenses: e.data ?? [] };
+}
+
+function goFinance({ tab = 'expenses' } = {}) {
+  const casa = state.groups.find((g) => g.is_default);
+  if (casa) { state.groupId = casa.id; lsSet('groupId', casa.id); }
+  const now = new Date(); state.month = new Date(now.getFullYear(), now.getMonth(), 1);
+  state.tab = tab;
+  state.module = 'finance'; lsSet('module', 'finance');
+  return refresh();
+}
+
+function renderHome() {
+  const now = new Date();
+  $('#home-date').textContent = cap(new Intl.DateTimeFormat('pt-PT', { weekday: 'long', day: 'numeric', month: 'long' }).format(now));
+  $('#home-name').textContent = `Olá, ${me()?.name ?? ''}`;
+  $('#home-user').textContent = `Sessão de ${me()?.name ?? ''}`;
+  const casa = state.groups.find((g) => g.is_default);
+  const o = other()?.name ?? 'o outro';
+  const rows = [];
+  if (casa) {
+    const b = myBalance(casa.id);
+    const txt = Math.abs(b) < 0.005 ? 'Estão quites' : b > 0 ? `${o} deve-te` : `Deves a ${o}`;
+    rows.push(el('li', { onclick: () => goFinance({ tab: 'expenses' }) },
+      el('div', { class: 'item-main' }, el('div', { class: 'item-desc' }, txt), el('div', { class: 'item-meta' }, 'Saldo da Casa · toca para ver os movimentos')),
+      el('div', { class: `item-amount ${b > 0.005 ? 'pos' : b < -0.005 ? 'neg' : ''}` }, fmt(Math.abs(b)))));
+    const counted = state.home.expenses.filter((e) => !e.personal || e.in_budget);
+    const limits = state.home.budgets;
+    const monthName = new Intl.DateTimeFormat('pt-PT', { month: 'long' }).format(now);
+    if (limits.length) {
+      const lim = limits.reduce((s, x) => s + Number(x.amount), 0);
+      const cats = new Set(limits.map((x) => x.category_id));
+      const spent = counted.filter((e) => cats.has(e.category_id)).reduce((s, e) => s + Number(e.amount), 0);
+      const over = limits.filter((x) => counted.filter((e) => e.category_id === x.category_id)
+        .reduce((s, e) => s + Number(e.amount), 0) > Number(x.amount) + 0.004).length;
+      const days = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+      const fixed = counted.filter((e) => e.recurring_id && cats.has(e.category_id)).reduce((s, e) => s + Number(e.amount), 0);
+      const pace = expectedRatio(fixed, lim, now.getDate() / days);
+      const ratio = spent / lim;
+      const st = statusOf(ratio, pace, true);
+      rows.push(el('li', { onclick: () => goFinance({ tab: 'budget' }) },
+        el('div', { class: 'item-main' },
+          el('div', { class: 'item-desc' }, `Orçamento de ${monthName}`),
+          el('div', { class: 'item-meta' }, `${fmt(spent)} de ${fmt(lim)}`, over ? el('span', { class: 'tag warn' }, over === 1 ? '1 categoria acima' : `${over} categorias acima`) : null),
+          budgetBar(ratio, pace, st))));
+    } else {
+      rows.push(el('li', { onclick: () => goFinance({ tab: 'budget' }) },
+        el('div', { class: 'item-main' }, el('div', { class: 'item-desc' }, `Gasto de ${monthName}`),
+          el('div', { class: 'item-meta' }, 'Ainda sem limites de orçamento · toca para definir')),
+        el('div', { class: 'item-amount' }, fmt(counted.reduce((s, e) => s + Number(e.amount), 0)))));
+    }
+    const n = state.uncategorized.length;
+    if (n) rows.push(el('li', { onclick: async () => { await goFinance({ tab: 'expenses' }); state.queue = true; openExpense(state.uncategorized[0]); } },
+      el('div', { class: 'item-main' }, el('div', { class: 'item-desc warn-text' }, n === 1 ? '1 despesa por classificar' : `${n} despesas por classificar`),
+        el('div', { class: 'item-meta' }, 'Toca para classificar agora'))));
+  }
+  fill($('#home-finance'), ...rows);
+
+  const withItems = state.lists.map((l) => ({ l, n: state.items.filter((i) => i.list_id === l.id && !i.checked).length }))
+    .filter((x) => x.n > 0);
+  fill($('#home-shopping'), ...(withItems.length ? withItems.map(({ l, n }) =>
+    el('li', { onclick: () => selectList(l.id) },
+      el('div', { class: 'item-main' }, el('div', { class: 'item-desc' }, l.name)),
+      el('div', { class: 'item-meta strong' }, n === 1 ? '1 por comprar' : `${n} por comprar`)))
+    : [el('li', { class: 'readonly' }, el('div', { class: 'item-main' },
+      el('div', { class: 'item-desc' }, 'Nada por comprar'), el('div', { class: 'item-meta' }, 'Toca em "Adicionar artigo" para começar.')))]));
+}
+
+$('#home-new-expense').addEventListener('click', async () => {
+  await goFinance({ tab: 'expenses' });
+  openExpense(null, 'split');
+});
+$('#home-new-item').addEventListener('click', () => {
+  state.module = 'shopping'; lsSet('module', 'shopping');
+  render();
+  $('#shop-input').focus();
 });
 
 // ---------- arranque ----------
