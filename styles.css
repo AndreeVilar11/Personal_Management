@@ -406,3 +406,20 @@ ul.list.flat.group-card { border: 1px solid var(--line); border-radius: var(--ra
 .warn-text { color: var(--warn); font-weight: 600; }
 .home-session { text-align: center; color: var(--muted); font-size: .85rem; margin: 28px 0 0; }
 .sheet.picker .list li { padding: 0; }
+
+/* TAREFAS (v9) */
+.home-actions { grid-template-columns: repeat(3, 1fr); }
+#mod-tasks { padding-bottom: calc(110px + var(--safe-b)); }
+.tasks .filters { margin: 8px 0 6px; }
+.tasks .hint.small { margin: 0 4px; }
+.tasks .block { margin-top: 22px; }
+.danger-h { color: var(--neg); }
+.muted-h { color: var(--muted); }
+.neg-text { color: var(--neg); font-weight: 600; }
+.accent-text { color: var(--accent); font-weight: 600; }
+.task-row .item-meta { white-space: normal; }
+#task-who { grid-template-columns: repeat(3, 1fr); }
+#task-who button { border: 0; background: none; padding: 9px 4px; border-radius: 9px; font-weight: 600; font-size: .92rem; color: var(--muted); }
+#task-who button[aria-pressed="true"] { background: var(--seg-on); color: var(--accent); box-shadow: 0 1px 3px rgb(0 0 0 / .12); }
+#task-when .chip[aria-pressed="true"], #task-repeat .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+#home-tasks .check { pointer-events: auto; }

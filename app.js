@@ -66,12 +66,13 @@ const state = {
   budgets: [],       // limites do grupo atual [{id, category_id, amount}]
   editingBudget: null,
   filter: 'all',     // lista de despesas: all | shared | mine
-  module: lsGet('module') || 'home', // home | finance | shopping
+  module: lsGet('module') || 'home', // home | finance | shopping | tasks
   home: { budgets: [], expenses: [] }, // dados da Casa no mês corrente (para o Início)
   lists: [], items: [], frequent: [],     // compras
   listId: lsGet('listId'),
   finishDismissed: new Set(),
   editingItem: null, editingList: null,
+  tasks: [], tfilter: lsGet('tfilter') || 'mine', editingTask: null,
   groupId: (() => { try { return localStorage.getItem('groupId'); } catch { return null; } })(),
 };
 const currentGroup = () => state.groups.find((g) => g.id === state.groupId);
@@ -157,6 +158,7 @@ $('#logout').addEventListener('click', () => sb.auth.signOut());
 // ---------- dados ----------
 async function refresh() {
   const shopP = loadShopping();
+  const tasksP = loadTasks();
   const { data: groups } = await sb.from('groups').select('*').order('created_at');
   state.groups = groups ?? [];
   if (!state.groups.some((g) => g.id === state.groupId)) {
@@ -201,6 +203,7 @@ async function refresh() {
     .filter((e) => Number(e.spent_on.slice(8, 10)) <= today).reduce((s, e) => s + Number(e.amount), 0) : null;
   state.budgets = bud.data ?? [];
   await shopP;
+  await tasksP;
   await homeP;
   state.categories = cats.data ?? [];
   state.usage = new Map((use.data ?? []).map((u) => [u.category_id, u.n]));
@@ -218,7 +221,7 @@ async function refresh() {
 let channel;
 function subscribe() {
   if (channel) return;
-  let t; let st;
+  let t; let st; let tt;
   const later = () => { clearTimeout(t); t = setTimeout(refresh, 300); };
   channel = sb.channel('changes')
     .on('postgres_changes', { event: '*', schema: 'public', table: 'expenses' }, later)
@@ -228,6 +231,7 @@ function subscribe() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'budgets' }, later)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'shopping_items' }, () => { clearTimeout(st); st = setTimeout(async () => { await loadShopping(); render(); }, 250); })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'shopping_lists' }, later)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, () => { clearTimeout(tt); tt = setTimeout(async () => { await loadTasks(); render(); }, 250); })
     .subscribe();
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 }
@@ -236,12 +240,20 @@ function subscribe() {
 function render() {
   const shop = state.module === 'shopping';
   const home = state.module === 'home';
-  $('#mod-finance').hidden = shop || home;
+  const tasks = state.module === 'tasks';
+  $('#mod-finance').hidden = shop || home || tasks;
   $('#mod-shopping').hidden = !shop;
   $('#mod-home').hidden = !home;
+  $('#mod-tasks').hidden = !tasks;
   $('#topbar-action').hidden = !shop;
   $('#topbar-spacer').hidden = shop;
-  $('#group-title').classList.toggle('nodrop', home);
+  $('#group-title').classList.toggle('nodrop', home || tasks);
+  if (tasks) {
+    $('#group-title').textContent = 'Tarefas';
+    renderTasks();
+    renderDrawer();
+    return;
+  }
   if (home) {
     $('#group-title').textContent = 'Família Da Costa Vilar';
     renderHome();
@@ -444,6 +456,8 @@ function renderDrawer() {
   document.querySelectorAll('[data-module]').forEach((b) => b.classList.toggle('active', b.dataset.module === state.module));
   const pendingAll = state.items.filter((i) => !i.checked).length;
   $('#shop-total-count').textContent = pendingAll ? String(pendingAll) : '';
+  const dueMine = myDueTasks().length;
+  $('#task-count').textContent = dueMine ? String(dueMine) : '';
   const tick = (on) => el('span', { class: `tick${on ? ' on' : ''}`, 'aria-hidden': 'true' }, on ? '✓' : '');
   fill($('#drawer-lists'), ...state.lists.map((l) => {
     const n = state.items.filter((i) => i.list_id === l.id && !i.checked).length;
@@ -1218,6 +1232,153 @@ $('#list-delete').addEventListener('click', async () => {
   await loadShopping(); render();
 });
 
+// ---------- tarefas ----------
+const REPEAT = { daily: 'todos os dias', weekly: 'todas as semanas', biweekly: 'de 2 em 2 semanas', monthly: 'todos os meses', yearly: 'todos os anos' };
+const REPEAT_CHIPS = [[null, 'Não'], ['daily', 'Todos os dias'], ['weekly', 'Semanal'], ['biweekly', 'Quinzenal'], ['monthly', 'Mensal'], ['yearly', 'Anual']];
+
+async function loadTasks() {
+  const since = new Date(Date.now() - 7 * 864e5).toISOString();
+  const { data } = await sb.from('tasks').select('*').or(`done_at.is.null,done_at.gte.${since}`)
+    .order('due_on', { ascending: true, nullsFirst: false }).order('created_at');
+  state.tasks = data ?? [];
+}
+const isMyTask = (t) => t.assignee == null || t.assignee === state.user?.id;
+function myDueTasks() {
+  const td = today();
+  return state.tasks.filter((t) => !t.done_at && t.due_on && t.due_on <= td && isMyTask(t))
+    .sort((x, y) => x.due_on.localeCompare(y.due_on));
+}
+function dayDiff(iso) {
+  const a = new Date(iso + 'T12:00'); const b = new Date(today() + 'T12:00');
+  return Math.round((a - b) / 864e5);
+}
+function dueLabel(iso) {
+  if (!iso) return 'Sem data';
+  const d = dayDiff(iso);
+  if (d === 0) return 'Hoje';
+  if (d === 1) return 'Amanhã';
+  if (d === -1) return 'Ontem';
+  if (d < 0) return `Há ${-d} dias`;
+  if (d < 7) return cap(new Intl.DateTimeFormat('pt-PT', { weekday: 'long' }).format(new Date(iso + 'T12:00')));
+  return new Intl.DateTimeFormat('pt-PT', { day: 'numeric', month: 'short' }).format(new Date(iso + 'T12:00'));
+}
+const whoLabel = (t) => t.assignee == null ? 'Os dois' : t.assignee === state.user?.id ? 'Tu' : nameOf(t.assignee);
+
+function taskRow(t, { compact = false } = {}) {
+  const done = !!t.done_at;
+  const overdue = !done && t.due_on && t.due_on < today();
+  const check = el('button', { class: `check${done ? ' on' : ''}`, type: 'button',
+    'aria-label': done ? `Reabrir ${t.title}` : `Marcar ${t.title} como feita`,
+    onclick: (ev) => { ev.stopPropagation(); toggleTask(t); } });
+  const meta = [];
+  if (!done) meta.push(el('span', { class: overdue ? 'neg-text' : '' }, dueLabel(t.due_on)));
+  else meta.push(el('span', {}, `Feita por ${t.done_by === state.user?.id ? 'ti' : nameOf(t.done_by)}`));
+  meta.push(` · ${whoLabel(t)}`);
+  if (t.repeat) meta.push(` · ↻ ${REPEAT[t.repeat]}`);
+  return el('li', { class: `shop-row task-row${done ? ' done' : ''}`, onclick: () => compact ? setModule('tasks') : openTask(t) },
+    check,
+    el('div', { class: 'item-main' },
+      el('div', { class: 'item-desc' }, t.title),
+      el('div', { class: 'item-meta' }, ...meta),
+      !compact && t.note ? el('div', { class: 'item-meta' }, t.note) : null));
+}
+
+function renderTasks() {
+  document.querySelectorAll('[data-tfilter]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tfilter === state.tfilter)));
+  const td = today();
+  const list = state.tasks.filter((t) => state.tfilter === 'all' || isMyTask(t));
+  const open = list.filter((t) => !t.done_at);
+  const groups = [
+    ['Atrasadas', open.filter((t) => t.due_on && t.due_on < td), 'danger'],
+    ['Hoje', open.filter((t) => t.due_on === td)],
+    ['Próximas', open.filter((t) => t.due_on && t.due_on > td)],
+    ['Sem data', open.filter((t) => !t.due_on)],
+    ['Feitas nos últimos 7 dias', list.filter((t) => t.done_at).sort((x, y) => y.done_at.localeCompare(x.done_at)).slice(0, 15), 'muted'],
+  ];
+  fill($('#task-sections'), ...groups.filter(([, items]) => items.length).map(([title, items, tone]) =>
+    el('section', { class: 'block' },
+      el('header', { class: 'block-head' }, el('h2', { class: tone ? `${tone}-h` : '' }, `${title} · ${items.length}`)),
+      el('ul', { class: 'list' }, ...items.map((t) => taskRow(t))))));
+  $('#tasks-empty').hidden = open.length > 0;
+}
+document.querySelectorAll('[data-tfilter]').forEach((b) => b.addEventListener('click', () => {
+  state.tfilter = b.dataset.tfilter; lsSet('tfilter', state.tfilter); renderTasks();
+}));
+
+async function toggleTask(t) {
+  const wasDone = !!t.done_at;
+  t.done_at = wasDone ? null : new Date().toISOString();
+  t.done_by = wasDone ? null : state.user.id;
+  render();
+  const { error } = wasDone ? await sb.rpc('reopen_task', { tid: t.id }) : await sb.rpc('complete_task', { tid: t.id });
+  if (error) alert(`Não foi possível atualizar: ${error.message}`);
+  await loadTasks(); render();
+}
+
+// folha da tarefa
+const taskForm = $('#task-form');
+const taskState = { who: null, when: null, repeat: null };
+function drawTaskChoices() {
+  const others = state.members.filter((m) => m.user_id !== state.user.id);
+  const whoOpts = [[state.user.id, me()?.name ?? 'Eu'], ...others.map((m) => [m.user_id, m.name]), ['both', 'Os dois']];
+  fill($('#task-who'), ...whoOpts.map(([v, label]) => el('button', { type: 'button', 'aria-pressed': String(taskState.who === v),
+    onclick: () => { taskState.who = v; drawTaskChoices(); } }, label)));
+  const td = today();
+  const tm = isoDate(new Date(Date.now() + 864e5));
+  const nextMon = (() => { const d = new Date(); d.setDate(d.getDate() + ((8 - d.getDay()) % 7 || 7)); return isoDate(d); })();
+  const custom = taskState.when && ![td, tm, nextMon].includes(taskState.when);
+  const whenOpts = [[td, 'Hoje'], [tm, 'Amanhã'], [nextMon, 'Próxima segunda'], [null, 'Sem data']];
+  fill($('#task-when'), ...whenOpts.map(([v, label]) => el('button', { type: 'button', class: 'chip',
+      'aria-pressed': String(!custom && taskState.when === v), onclick: () => { taskState.when = v; $('#task-date').hidden = true; drawTaskChoices(); } }, label)),
+    el('button', { type: 'button', class: 'chip', 'aria-pressed': String(!!custom),
+      onclick: () => { $('#task-date').hidden = false; $('#task-date').value = taskState.when ?? td; taskState.when = $('#task-date').value; drawTaskChoices(); $('#task-date').focus(); } },
+      custom ? dueLabel(taskState.when) : 'Escolher data…'));
+  $('#task-date').hidden = !custom && $('#task-date').hidden;
+  fill($('#task-repeat'), ...REPEAT_CHIPS.map(([v, label]) => el('button', { type: 'button', class: 'chip',
+    'aria-pressed': String(taskState.repeat === v), onclick: () => { taskState.repeat = v; drawTaskChoices(); } }, label)));
+}
+$('#task-date').addEventListener('change', () => { taskState.when = $('#task-date').value || null; drawTaskChoices(); });
+
+function openTask(t = null) {
+  state.editingTask = t;
+  taskForm.reset();
+  $('#task-error').textContent = '';
+  $('#task-sheet-title').textContent = t ? 'Editar tarefa' : 'Nova tarefa';
+  $('#task-delete').hidden = !t;
+  taskForm.elements.title.value = t?.title ?? '';
+  taskForm.elements.note.value = t?.note ?? '';
+  taskState.who = t ? (t.assignee ?? 'both') : state.user.id;
+  taskState.when = t ? t.due_on : today();
+  taskState.repeat = t?.repeat ?? null;
+  $('#task-date').hidden = true;
+  drawTaskChoices();
+  $('#task-sheet').showModal();
+  if (!t) taskForm.elements.title.focus();
+}
+$('#task-fab').addEventListener('click', () => openTask());
+
+taskForm.addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const title = taskForm.elements.title.value.trim();
+  if (!title) { $('#task-error').textContent = 'Escreve a tarefa.'; return; }
+  if (taskState.repeat && !taskState.when) { $('#task-error').textContent = 'Uma tarefa que se repete precisa de data.'; return; }
+  const row = { title, note: taskForm.elements.note.value.trim() || null,
+    assignee: taskState.who === 'both' ? null : taskState.who, due_on: taskState.when, repeat: taskState.repeat };
+  const { error } = state.editingTask
+    ? await sb.from('tasks').update(row).eq('id', state.editingTask.id)
+    : await sb.from('tasks').insert(row);
+  if (error) { $('#task-error').textContent = `Não foi possível guardar. ${error.message}`; return; }
+  $('#task-sheet').close();
+  await loadTasks(); render();
+});
+$('#task-delete').addEventListener('click', async () => {
+  const t = state.editingTask;
+  if (!t || !confirm(`Apagar "${t.title}"?${t.repeat ? ' As próximas repetições também deixam de aparecer.' : ''}`)) return;
+  await sb.from('tasks').delete().eq('id', t.id);
+  $('#task-sheet').close();
+  await loadTasks(); render();
+});
+
 // ---------- início ----------
 async function loadHome() {
   const casa = state.groups.find((g) => g.is_default);
@@ -1295,13 +1456,21 @@ function renderHome() {
       el('div', { class: 'item-main' }, el('div', { class: 'item-desc' }, l.name)),
       el('div', { class: 'item-meta strong' }, n === 1 ? '1 por comprar' : `${n} por comprar`)))
     : [el('li', { class: 'readonly' }, el('div', { class: 'item-main' },
-      el('div', { class: 'item-desc' }, 'Nada por comprar'), el('div', { class: 'item-meta' }, 'Toca em "Adicionar artigo" para começar.')))]));
+      el('div', { class: 'item-desc' }, 'Nada por comprar'), el('div', { class: 'item-meta' }, 'Toca em "+ Artigo" para começar.')))]));
+
+  const due = myDueTasks();
+  fill($('#home-tasks'), ...(due.length ? due.slice(0, 5).map((t) => taskRow(t, { compact: true }))
+    : [el('li', { class: 'readonly' }, el('div', { class: 'item-main' },
+      el('div', { class: 'item-desc' }, 'Nada para hoje'), el('div', { class: 'item-meta' }, 'Sem tarefas atrasadas nem para hoje.')))]),
+    due.length > 5 ? el('li', { onclick: () => setModule('tasks') }, el('div', { class: 'item-main' },
+      el('div', { class: 'item-desc accent-text' }, `Ver mais ${due.length - 5}`))) : null);
 }
 
 $('#home-new-expense').addEventListener('click', async () => {
   await goFinance({ tab: 'expenses' });
   openExpense(null, 'split');
 });
+$('#home-new-task').addEventListener('click', () => { setModule('tasks'); openTask(); });
 $('#home-new-item').addEventListener('click', () => {
   state.module = 'shopping'; lsSet('module', 'shopping');
   render();
