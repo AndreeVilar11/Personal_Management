@@ -427,3 +427,35 @@ ul.list.flat.group-card { border: 1px solid var(--line); border-radius: var(--ra
 .split-seg button { border: 0; background: none; padding: 8px 4px; border-radius: 9px; font-weight: 600; font-size: .88rem; color: var(--muted); }
 .split-seg button[aria-pressed="true"] { background: var(--seg-on); color: var(--accent); box-shadow: 0 1px 3px rgb(0 0 0 / .12); }
 @media (prefers-color-scheme: dark) { .split-seg button[aria-pressed="true"] { box-shadow: none; } }
+
+/* PATRIMÓNIO (v10) */
+.seg.fin-tabs { grid-template-columns: repeat(3, 1fr); }
+.chips.wrap { flex-wrap: wrap; overflow: visible; margin: 0; padding: 0; }
+.seg.pick { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
+.seg.pick button { border: 0; background: none; padding: 9px 4px; border-radius: 9px; font-weight: 600; font-size: .88rem; color: var(--muted); }
+.seg.pick button[aria-pressed="true"] { background: var(--seg-on); color: var(--accent); box-shadow: 0 1px 3px rgb(0 0 0 / .12); }
+@media (prefers-color-scheme: dark) { .seg.pick button[aria-pressed="true"] { box-shadow: none; } }
+#asset-kind .chip[aria-pressed="true"], #balances-month .chip[aria-pressed="true"], .alloc-row .chip[aria-pressed="true"] {
+  background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+.chart { margin-top: 10px; }
+.chart svg { display: block; overflow: visible; }
+.legend { display: flex; gap: 12px; margin-top: 12px; font-size: .76rem; color: var(--muted); }
+.legend .lg::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+.lg.acc::before { background: var(--accent); } .lg.warn::before { background: var(--warn); } .lg.neg::before { background: var(--neg); }
+.pos-text { color: var(--pos); font-weight: 600; }
+.muted-inline { color: var(--muted); font-weight: 400; }
+#wealth-head .banner { width: 100%; border: 0; margin-top: 14px; font: inherit; text-align: left; }
+.goal-list { display: grid; gap: 10px; }
+.goal-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px 12px; cursor: pointer; }
+.goal-card:active { background: var(--accent-soft); }
+.card-empty { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+#home-goals li .bar { margin-top: 8px; }
+.bal-list, .alloc-list { display: grid; gap: 12px; }
+.bal-row, .alloc-row { display: grid; gap: 6px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.bal-row:last-child, .alloc-row:last-child { border-bottom: 0; padding-bottom: 0; }
+.bal-name { font-weight: 600; font-size: .95rem; display: flex; flex-direction: column; }
+.bal-name small { font-weight: 400; color: var(--muted); font-size: .8rem; }
+.bal-inputs { display: grid; grid-template-columns: 1.4fr 1fr; gap: 8px; }
+.alloc-row .chips { margin: 0; padding: 0; }
+
+.goal-card .b-top, #home-goals .b-top { flex-wrap: wrap; row-gap: 2px; }

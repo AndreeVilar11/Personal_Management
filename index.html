@@ -42,6 +42,7 @@
     <div class="seg fin-tabs" role="tablist" aria-label="Vista de Finanças">
       <button class="tab-btn" data-tab="expenses" role="tab">Movimentos</button>
       <button class="tab-btn" data-tab="budget" role="tab">Resumo</button>
+      <button class="tab-btn" data-tab="wealth" role="tab">Património</button>
     </div>
     <div class="periodbar">
       <button class="icon-btn" id="prev-month" aria-label="Mês anterior">‹</button>
@@ -118,6 +119,26 @@
       </section>
     </section>
 
+    <section id="tab-wealth" class="tab" hidden>
+      <div class="b-card hero" id="wealth-head"></div>
+
+      <section class="block">
+        <header class="block-head row"><h2>Objetivos</h2><button class="text-btn accent" id="new-goal" type="button">+ Novo objetivo</button></header>
+        <div class="goal-list" id="goal-list"></div>
+      </section>
+
+      <section class="block" id="kinds-block">
+        <header class="block-head"><h2>Portefólio por tipo</h2><p>Valor no último registo e variação face ao mês anterior.</p></header>
+        <ul class="list flat group-card" id="wealth-kinds"></ul>
+      </section>
+
+      <section class="block">
+        <header class="block-head row"><h2>Contas e investimentos</h2><button class="text-btn accent" id="update-balances" type="button">Atualizar saldos</button></header>
+        <p class="hint left small">Toca numa conta para a editar. O + adiciona uma conta ou investimento.</p>
+        <ul class="list flat group-card" id="asset-list"></ul>
+      </section>
+    </section>
+
     <button class="fab" id="fab" aria-label="Nova despesa">+</button>
 
     </div>
@@ -143,6 +164,11 @@
         <section class="block">
           <header class="block-head"><h2>Compras</h2></header>
           <ul class="list flat group-card" id="home-shopping"></ul>
+        </section>
+
+        <section class="block" id="home-goals-block" hidden>
+          <header class="block-head"><h2>Objetivos</h2></header>
+          <ul class="list flat group-card" id="home-goals"></ul>
         </section>
 
         <section class="block">
@@ -350,6 +376,59 @@
       <p class="error" id="task-error" role="alert"></p>
       <div class="sheet-actions">
         <button class="btn danger" type="button" id="task-delete" hidden>Apagar</button>
+        <button class="btn" type="button" data-close>Cancelar</button>
+        <button class="btn primary" type="submit">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- FOLHA: CONTA / INVESTIMENTO -->
+  <dialog id="asset-sheet" class="sheet">
+    <form id="asset-form" method="dialog">
+      <h2 id="asset-title">Nova conta ou investimento</h2>
+      <label>Nome<input name="name" required maxlength="60" placeholder="ex.: PPR, Certificados de Aforro, Conta Banco X" autocomplete="off" /></label>
+      <div class="cat-field"><span class="field-label">Tipo</span><div class="chips wrap" id="asset-kind"></div></div>
+      <div class="cat-field"><span class="field-label">De quem é</span><div class="seg two pick" id="asset-owner"></div></div>
+      <div class="cat-field" id="asset-vis-field"><span class="field-label">Quem vê</span><div class="seg pick" id="asset-vis"></div><p class="kind-hint" id="asset-vis-hint"></p></div>
+      <p class="error" id="asset-error" role="alert"></p>
+      <div class="sheet-actions">
+        <button class="btn danger" type="button" id="asset-delete" hidden>Apagar</button>
+        <button class="btn" type="button" data-close>Cancelar</button>
+        <button class="btn primary" type="submit">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- FOLHA: SALDOS DO MÊS -->
+  <dialog id="balances-sheet" class="sheet">
+    <form id="balances-form" method="dialog">
+      <h2 id="balances-title">Saldos do mês</h2>
+      <div class="chips" id="balances-month"></div>
+      <p class="kind-hint">Vem preenchido com o último valor de cada conta: muda só o que mudou. O reforço (opcional) é o dinheiro que puseste nesse mês.</p>
+      <div class="bal-list" id="balances-list"></div>
+      <p class="error" id="balances-error" role="alert"></p>
+      <div class="sheet-actions">
+        <button class="btn" type="button" data-close>Cancelar</button>
+        <button class="btn primary" type="submit">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- FOLHA: OBJETIVO -->
+  <dialog id="goal-sheet" class="sheet">
+    <form id="goal-form" method="dialog">
+      <h2 id="goal-title">Novo objetivo</h2>
+      <label>Nome<input name="name" required maxlength="60" placeholder="ex.: Casa nova, Fundo de emergência" autocomplete="off" /></label>
+      <label>Valor a atingir (€)<input name="target" inputmode="decimal" required placeholder="40 000" autocomplete="off" /></label>
+      <label>Até quando (opcional)<input name="target_date" type="month" /></label>
+      <div class="cat-field">
+        <span class="field-label">De onde vem o dinheiro</span>
+        <p class="kind-hint" id="goal-alloc-hint">Escolhe que parte de cada conta conta para este objetivo.</p>
+        <div class="alloc-list" id="goal-allocs"></div>
+      </div>
+      <p class="error" id="goal-error" role="alert"></p>
+      <div class="sheet-actions">
+        <button class="btn danger" type="button" id="goal-delete" hidden>Apagar</button>
         <button class="btn" type="button" data-close>Cancelar</button>
         <button class="btn primary" type="submit">Guardar</button>
       </div>
