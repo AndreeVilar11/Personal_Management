@@ -459,3 +459,6 @@ ul.list.flat.group-card { border: 1px solid var(--line); border-radius: var(--ra
 .alloc-row .chips { margin: 0; padding: 0; }
 
 .goal-card .b-top, #home-goals .b-top { flex-wrap: wrap; row-gap: 2px; }
+
+/* NOTIFICAÇÕES (v11) */
+.home-push-on { text-align: center; color: var(--muted); font-size: .82rem; margin: 18px 0 -6px; }
