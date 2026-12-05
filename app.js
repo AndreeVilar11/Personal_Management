@@ -248,6 +248,88 @@ function subscribe() {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 }
 
+// ---------- leitura do campo rápido das tarefas ----------
+const WEEKDAYS = ['domingo', 'segunda', 'terca', 'quarta', 'quinta', 'sexta', 'sabado'];
+const normWord = (w) => w.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[.,;:!?]+$/, '');
+/**
+ * "Regar plantas amanhã" → { title: 'Regar plantas', due_on: <amanhã>, assignee: <eu> }.
+ * Datas: hoje, amanhã, depois de amanhã, dias da semana (segunda… domingo, com ou sem "-feira"), 12/12, sem data.
+ * Responsável: "para <nome>", "@<nome>", "para os dois", "para mim". Sem data indicada: hoje.
+ */
+export function parseTask(text, members, meId, now = new Date()) {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  const n = words.map(normWord);
+  const drop = new Set();
+  const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const plus = (k) => iso(new Date(now.getFullYear(), now.getMonth(), now.getDate() + k));
+  let due = plus(0);
+  let assignee = meId;
+  const firstName = (m) => normWord(m.name.split(/\s+/)[0]);
+  for (let i = 0; i < n.length; i++) {
+    if (drop.has(i)) continue;
+    const w = n[i];
+    // responsável
+    if (w === 'para' && (n[i + 1] === 'os' || n[i + 1] === 'as') && n[i + 2] === 'dois') { assignee = 'both'; [i, i + 1, i + 2].forEach((k) => drop.add(k)); continue; }
+    if (w === 'para' && n[i + 1] === 'mim') { assignee = meId; drop.add(i); drop.add(i + 1); continue; }
+    const art = n[i + 1] === 'a' || n[i + 1] === 'o';
+    const at = w.startsWith('@') ? w.slice(1) : (w === 'para' ? (art ? n[i + 2] : n[i + 1]) : null);
+    const who = at ? members.find((m) => firstName(m) === at) : null;
+    if (who) {
+      assignee = who.user_id; drop.add(i);
+      if (w === 'para') { drop.add(i + 1); if (art) drop.add(i + 2); }
+      continue;
+    }
+    // datas
+    if (w === 'depois' && n[i + 1] === 'de' && n[i + 2] === 'amanha') { due = plus(2); [i, i + 1, i + 2].forEach((k) => drop.add(k)); continue; }
+    if (w === 'amanha') { due = plus(1); drop.add(i); continue; }
+    if (w === 'hoje') { due = plus(0); drop.add(i); continue; }
+    if (w === 'sem' && n[i + 1] === 'data') { due = null; drop.add(i); drop.add(i + 1); continue; }
+    const wd = WEEKDAYS.indexOf(w.replace(/-feira$/, ''));
+    if (wd >= 0) {
+      let k = (wd - now.getDay() + 7) % 7; if (k === 0) k = 7;
+      due = plus(k); drop.add(i);
+      if (n[i + 1] === 'feira') drop.add(i + 1);
+      if (i > 0 && ['na', 'no', 'proxima', 'proximo', 'ate'].includes(n[i - 1]) && !drop.has(i - 1)) drop.add(i - 1);
+      continue;
+    }
+    const dm = w.match(/^(\d{1,2})\/(\d{1,2})$/);
+    if (dm) {
+      let d = new Date(now.getFullYear(), Number(dm[2]) - 1, Number(dm[1]));
+      if (iso(d) < plus(0)) d = new Date(now.getFullYear() + 1, Number(dm[2]) - 1, Number(dm[1]));
+      due = iso(d); drop.add(i);
+      if (i > 0 && ['a', 'em', 'ate', 'dia'].includes(n[i - 1]) && !drop.has(i - 1)) drop.add(i - 1);
+      continue;
+    }
+  }
+  const title = words.filter((_, i) => !drop.has(i)).join(' ').replace(/[\s,;:–-]+$/, '').trim();
+  return { title: title ? title[0].toUpperCase() + title.slice(1) : '', due_on: due, assignee };
+}
+
+// ---------- avisos (com Desfazer) ----------
+let toastTimer = null;
+function hideToast() { const t = $('#toast'); t.classList.remove('show'); t.hidden = true; document.body.classList.remove('toast-on'); }
+/** Aviso curto na parte de baixo. Com `undo`, mostra "Desfazer" durante 5 segundos. */
+function toast(msg, undo = null) {
+  const t = $('#toast');
+  fill(t, el('span', {}, msg), undo ? el('button', { type: 'button',
+    onclick: async () => { hideToast(); await undo(); } }, 'Desfazer') : null);
+  t.hidden = false; document.body.classList.add('toast-on'); requestAnimationFrame(() => t.classList.add('show'));
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(hideToast, undo ? 5000 : 2200);
+}
+/** Apaga logo e oferece "Desfazer", que volta a inserir a linha tal como estava (mesmo id). */
+async function deleteWithUndo(table, row, msg, reload) {
+  const copy = { ...row };
+  const { error } = await sb.from(table).delete().eq('id', row.id);
+  if (error) { alert(`Não foi possível apagar: ${error.message}`); return; }
+  await reload();
+  toast(msg, async () => {
+    const { error: e2 } = await sb.from(table).insert(copy);
+    if (e2) alert(`Não foi possível repor: ${e2.message}`);
+    await reload();
+  });
+}
+
 // ---------- desenho ----------
 /** Título do topo: sempre o módulo; por baixo, o grupo ou a lista atual (toca para mudar). */
 function setTitle(title, context = null) {
@@ -399,7 +481,7 @@ function expenseItem(e, { showPayer = true } = {}) {
   else if (e.split === 'full') {
     const debtor = state.members.find((m) => m.user_id !== e.paid_by);
     meta = `${debtor ? (debtor.user_id === state.user.id ? 'Deves tudo' : `${debtor.name} deve tudo`) : 'Deve tudo'} · pago por ${nameOf(e.paid_by)}`;
-  } else meta = `Dividido · pago por ${nameOf(e.paid_by)}`;
+  } else meta = `pago por ${nameOf(e.paid_by)}`; // a meias é o normal: não precisa de etiqueta
   if (!showPayer && e.personal) meta = null;
   const cat = catName(e.category_id);
   const catNode = cat ? el('span', { class: 'cat' }, cat)
@@ -775,6 +857,7 @@ expForm.addEventListener('submit', async (ev) => {
     if (state.uncategorized.length) { openExpense(state.uncategorized[0]); return; }
   }
   state.queue = false;
+  toast(edited ? 'Despesa atualizada' : 'Despesa guardada');
   refresh();
 });
 $('#expense-sheet').addEventListener('close', () => {
@@ -783,10 +866,9 @@ $('#expense-sheet').addEventListener('close', () => {
 
 $('#expense-delete').addEventListener('click', async () => {
   const e = state.editingExpense;
-  if (!e || !confirm(`Apagar "${e.description}" (${fmt(e.amount)})?`)) return;
-  await sb.from('expenses').delete().eq('id', e.id);
+  if (!e) return;
   $('#expense-sheet').close();
-  refresh();
+  await deleteWithUndo('expenses', e, `Apagaste «${e.description}»`, refresh);
 });
 
 // ---------- acerto ----------
@@ -813,13 +895,12 @@ $('#settle-form').addEventListener('submit', async (ev) => {
   });
   if (error) { $('#settle-error').textContent = 'Não foi possível registar.'; return; }
   $('#settle-sheet').close();
+  toast('Acerto registado');
   refresh();
 });
 
 async function deleteSettlement(s) {
-  if (!confirm(`Apagar o acerto de ${fmt(s.amount)} (${nameOf(s.from_user)} → ${nameOf(s.to_user)})?`)) return;
-  await sb.from('settlements').delete().eq('id', s.id);
-  refresh();
+  await deleteWithUndo('settlements', s, `Apagaste o acerto de ${fmt(s.amount)}`, refresh);
 }
 
 // ---------- recorrentes ----------
@@ -1250,9 +1331,8 @@ itemForm.addEventListener('submit', async (ev) => {
 $('#item-delete').addEventListener('click', async () => {
   const i = state.editingItem;
   if (!i) return;
-  await sb.from('shopping_items').delete().eq('id', i.id);
   $('#item-sheet').close();
-  await loadShopping(); render();
+  await deleteWithUndo('shopping_items', i, `Apagaste «${i.name}»`, async () => { await loadShopping(); render(); });
 });
 
 // listas
@@ -1763,7 +1843,10 @@ async function toggleTask(t) {
   render();
   const { error } = wasDone ? await sb.rpc('reopen_task', { tid: t.id }) : await sb.rpc('complete_task', { tid: t.id });
   if (error) alert(`Não foi possível atualizar: ${error.message}`);
-  else if (!wasDone) notifyTask('completed', t.id);
+  else if (!wasDone) {
+    notifyTask('completed', t.id);
+    toast('Tarefa concluída', async () => { await sb.rpc('reopen_task', { tid: t.id }); await loadTasks(); render(); });
+  }
   await loadTasks(); render();
 }
 
@@ -1825,13 +1908,40 @@ taskForm.addEventListener('submit', async (ev) => {
   const forOther = row.assignee !== state.user.id;
   if (forOther && (!prev || (prev.assignee ?? null) !== row.assignee)) notifyTask('assigned', saved.id);
   $('#task-sheet').close();
+  toast(prev ? 'Tarefa atualizada' : 'Tarefa guardada');
   await loadTasks(); render();
 });
 $('#task-delete').addEventListener('click', async () => {
   const t = state.editingTask;
-  if (!t || !confirm(`Apagar "${t.title}"?${t.repeat ? ' As próximas repetições também deixam de aparecer.' : ''}`)) return;
-  await sb.from('tasks').delete().eq('id', t.id);
+  if (!t) return;
   $('#task-sheet').close();
+  await deleteWithUndo('tasks', t, `Apagaste «${t.title}»`, async () => { await loadTasks(); render(); });
+});
+
+// campo rápido: "Regar plantas amanhã", "Ligar ao canalizador sexta para a Sónia"
+const quickInput = $('#quick-task-input');
+function quickPreview() {
+  const v = quickInput.value.trim();
+  const hint = $('#quick-task-hint');
+  if (!v) { hint.hidden = true; return; }
+  const p = parseTask(v, state.members, state.user.id, new Date());
+  const who = p.assignee === 'both' ? 'Para os dois' : p.assignee === state.user.id ? 'Para ti' : `Para ${nameOf(p.assignee)}`;
+  hint.textContent = `${who} · ${p.due_on ? dueLabel(p.due_on) : 'sem data'} · Enter para guardar`;
+  hint.hidden = false;
+}
+quickInput.addEventListener('input', quickPreview);
+$('#quick-task').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const v = quickInput.value.trim();
+  if (!v) return;
+  const p = parseTask(v, state.members, state.user.id, new Date());
+  if (!p.title) return;
+  const row = { title: p.title, assignee: p.assignee === 'both' ? null : p.assignee, due_on: p.due_on };
+  const { data: saved, error } = await sb.from('tasks').insert(row).select('id').single();
+  if (error) { alert(`Não foi possível guardar: ${error.message}`); return; }
+  if (row.assignee !== state.user.id) notifyTask('assigned', saved.id);
+  quickInput.value = ''; quickPreview();
+  toast('Tarefa guardada');
   await loadTasks(); render();
 });
 

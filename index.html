@@ -181,6 +181,8 @@
       </section>
     </div>
 
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
     <!-- MÓDULO TAREFAS -->
     <div id="mod-tasks" hidden>
       <section class="tab tasks">
@@ -188,6 +190,10 @@
           <button type="button" data-tfilter="mine">Minhas</button>
           <button type="button" data-tfilter="all">Todas</button>
         </div>
+        <form class="quick-task" id="quick-task" autocomplete="off">
+          <input id="quick-task-input" enterkeyhint="done" placeholder="Nova tarefa… (ex.: Regar plantas amanhã)" aria-label="Nova tarefa" />
+          <p class="quick-task-hint" id="quick-task-hint" hidden></p>
+        </form>
         <div id="task-sections"></div>
         <p class="empty" id="tasks-empty" hidden>Sem tarefas por fazer. Carrega em + para criar uma.</p>
       </section>
