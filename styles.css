@@ -580,3 +580,37 @@ body.toast-on .fab { transform: translateY(-62px); }
 .topbar.compact #group-title { align-items: center; width: 100%; }
 .topbar.compact #group-title .t { font-size: 1rem; font-weight: 650; }
 .topbar.compact #group-title .ctx { font-size: .78rem; margin-top: 0; }
+
+/* ===== v16 — usabilidade ===== */
+/* 1. valor em grande no topo da folha */
+.amount-hero { display: flex; align-items: baseline; gap: 6px; margin: 2px 0 10px; }
+.amount-hero input { flex: 0 0 auto; min-width: 2em; max-width: 80%; border: 0 !important; background: none !important; padding: 0 !important; box-shadow: none !important;
+  font-size: 2.9rem; font-weight: 650; letter-spacing: -.03em; color: var(--text); font-variant-numeric: tabular-nums; outline: none; }
+.amount-hero input::placeholder { color: var(--line); }
+@media (prefers-color-scheme: dark) { .amount-hero input::placeholder { color: #3a3e43; } }
+.amount-hero span { font-size: 1.7rem; font-weight: 650; color: var(--muted); }
+.sugg { margin: -4px 0 12px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.sugg button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; border: 0; background: none;
+  padding: 10px 12px; text-align: left; font: inherit; color: var(--text); }
+.sugg button + button { border-top: 1px solid var(--line); }
+.sugg b { font-weight: 600; } .sugg small { color: var(--muted); font-size: .78rem; }
+.sugg button:active { background: var(--accent-soft); }
+/* 2. círculos com área de toque de 44 px (o desenho fica igual) */
+.shop-row .check::before { content: ""; position: absolute; inset: -11px; border-radius: 50%; }
+/* 4. sem rede */
+.offline-bar { position: sticky; top: 0; z-index: 40; background: #3a3f45; color: #fff; font-size: .88rem;
+  padding: calc(env(safe-area-inset-top, 0px) + 8px) 16px 8px; text-align: center; }
+.pending-tag { color: var(--warn); }
+/* 6 e 7. Resumo: fixas à vista; "Quem pagou" e pessoais recolhidos */
+.fold-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; border: 0; background: none;
+  padding: 14px 4px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); text-align: left; font: inherit; color: var(--text); }
+.fold-row > span:first-child { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.fold-row b { font-size: 1.2rem; font-weight: 700; }
+.fold-row small { color: var(--muted); font-size: .88rem; }
+.fold-row .chev { color: var(--muted); font-size: 1.2rem; transition: transform .15s ease; }
+.fold .fold-body { display: none; padding-top: 6px; }
+.fold.open .fold-body { display: block; }
+.fold.open .fold-row { border-bottom-color: transparent; }
+.fold.open .chev { transform: rotate(90deg); }
+#fixed-block + .fold, .fold + .fold { margin-top: 0; }
+#fixed-block + .fold .fold-row, .fold + .fold .fold-row { border-top: 0; }

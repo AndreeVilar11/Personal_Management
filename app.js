@@ -74,6 +74,7 @@ const state = {
   editingItem: null, editingList: null,
   tasks: [], tfilter: lsGet('tfilter') || 'mine', editingTask: null,
   assets: [], snaps: [], series: [], goals: [], allocs: [], progress: [], // património
+  history: [], // despesas recentes do grupo (sugestões ao escrever)
   editingAsset: null, editingGoal: null,
   groupId: (() => { try { return localStorage.getItem('groupId'); } catch { return null; } })(),
 };
@@ -126,6 +127,7 @@ async function onSession(session) {
   await refresh();
   subscribe();
   refreshPushState();
+  updateOnline();
 }
 
 $('#login-form').addEventListener('submit', async (ev) => {
@@ -163,6 +165,10 @@ $('#logout').addEventListener('click', async () => {
 
 // ---------- dados ----------
 async function refresh() {
+  if (!navigator.onLine && state.groups.length) { // sem rede: manter o que já está no ecrã
+    state.expenses = [...state.expenses.filter((e) => !e._pending), ...pendingFor(state.groupId)];
+    render(); return;
+  }
   const shopP = loadShopping();
   const tasksP = loadTasks();
   const wealthP = loadWealth();
@@ -189,6 +195,8 @@ async function refresh() {
     prevQ = sb.from('expenses').select('amount,personal,in_budget,spent_on').eq('group_id', gid)
       .gte('spent_on', ps).lt('spent_on', isoDate(state.month));
   }
+  const histP = sb.from('expenses').select('description,category_id,split,joint,personal,paid_by,amount,spent_on')
+    .eq('group_id', gid).order('spent_on', { ascending: false }).limit(400);
   const [bal, exp, set, rec, cats, use, sug, unc, bud, prev] = await Promise.all([
     sb.from('group_balances').select('*'),
     expQ.order('spent_on', { ascending: false }).order('created_at', { ascending: false }),
@@ -220,10 +228,13 @@ async function refresh() {
     !e.category_id && groupOpen(e.group_id) && (!e.personal || isMine(e)));
   state.allBalances = bal.data ?? [];
   state.balances = state.allBalances.filter((b) => b.group_id === gid);
-  state.expenses = exp.data ?? [];
+  state.expenses = [...(exp.data ?? []), ...pendingFor(gid).filter((e) => !isDefaultGroup()
+    || (e.spent_on >= isoDate(state.month) && e.spent_on < isoDate(new Date(state.month.getFullYear(), state.month.getMonth() + 1, 1))))];
+  state.history = ((await histP).data ?? []).filter((e) => !e.personal || isMine(e));
   state.settlements = set.data ?? [];
   state.recurring = rec.data ?? [];
   render();
+  flushQueue();
 }
 
 let channel;
@@ -369,6 +380,97 @@ function swipeToDelete(li, onDelete) {
   return li;
 }
 
+// o "€" fica colado ao valor: o campo cresce com o que se escreve
+function fitAmount() {
+  const i = expForm.elements.amount;
+  i.style.width = `${Math.max((i.value || i.placeholder).length, 3) * 0.62 + 0.2}em`;
+}
+
+// ---------- sugestões ao escrever a descrição da despesa ----------
+const kindLabel = (e) => e.personal ? 'pessoal' : e.joint ? 'conjunta' : e.split === 'full' ? 'deve tudo' : 'a meias';
+function drawSuggestions() {
+  const box = $('#expense-sugg');
+  const q = normDesc(expForm.elements.description.value);
+  if (state.editingExpense || q.length < 2) { box.hidden = true; return; }
+  const seen = new Map(); // descrição → { última despesa, n.º de vezes }
+  for (const e of state.history) {
+    const k = normDesc(e.description);
+    if (!k.includes(q)) continue;
+    const c = seen.get(k);
+    if (c) c.n++; else seen.set(k, { e, n: 1 });
+  }
+  const list = [...seen.entries()].filter(([k]) => k !== q)
+    .sort(([ka, a], [kb, b]) => (Number(kb.startsWith(q)) - Number(ka.startsWith(q))) || b.n - a.n)
+    .slice(0, 3).map(([, v]) => v.e);
+  fill(box, ...list.map((e) => el('button', { type: 'button', onclick: () => useSuggestion(e) },
+    el('b', {}, e.description),
+    el('small', {}, `${catName(e.category_id) ?? 'Sem categoria'} · ${kindLabel(e)} · última ${fmt(e.amount)}`))));
+  box.hidden = list.length === 0;
+}
+/** Um toque preenche a descrição, a categoria e o tipo; o valor fica como está (muda sempre). */
+function useSuggestion(e) {
+  expForm.elements.description.value = e.description;
+  if (e.category_id) { expCat.set(e.category_id); catTouched = true; $('#cat-hint').textContent = ''; }
+  if (e.personal && !expForm.querySelector('[data-kind=personal]').hidden) setKind('personal');
+  else if (e.joint) setKind('joint');
+  else { expForm.dataset.split = e.split || 'half'; setKind('split'); }
+  $('#expense-sugg').hidden = true;
+}
+
+// ---------- sem rede: despesas guardadas no telemóvel até haver ligação ----------
+const QKEY = 'pendingExpenses';
+let lastQueued = false;
+const readQueue = () => { try { return JSON.parse(localStorage.getItem(QKEY) || '[]'); } catch { return []; } };
+const writeQueue = (q) => { try { localStorage.setItem(QKEY, JSON.stringify(q)); } catch { /* sem espaço: fica só em memória */ } };
+const isNetworkError = (err) => /fetch|network|load failed|offline|timed? ?out/i.test(String(err?.message ?? err ?? ''));
+function queueExpense(row) { writeQueue([...readQueue(), row]); lastQueued = true; }
+function pendingFor(gid) {
+  return readQueue().filter((r) => r.group_id === gid).map((r) => ({ ...r, _pending: true, created_at: r.created_at ?? new Date().toISOString() }));
+}
+let flushing = false;
+/** Envia as despesas por enviar. O id é criado no telemóvel, por isso repetir o envio não as duplica. */
+async function flushQueue() {
+  if (flushing || !navigator.onLine) return;
+  const q = readQueue();
+  if (!q.length) return;
+  flushing = true;
+  const { error } = await sb.from('expenses').upsert(q, { onConflict: 'id', ignoreDuplicates: true });
+  flushing = false;
+  if (error) {
+    if (isNetworkError(error)) return; // tenta de novo mais tarde
+    alert(`Não foi possível enviar ${q.length === 1 ? 'a despesa guardada' : `as ${q.length} despesas guardadas`} no telemóvel: ${error.message}`);
+  }
+  writeQueue([]);
+  if (!error) toast(q.length === 1 ? 'Despesa enviada' : `${q.length} despesas enviadas`);
+  refresh();
+}
+function updateOnline() {
+  $('#offline-bar').hidden = navigator.onLine;
+  if (navigator.onLine && state.user) flushQueue();
+}
+addEventListener('online', updateOnline);
+addEventListener('offline', updateOnline);
+
+// ---------- Resumo: secções recolhidas ----------
+document.querySelectorAll('.fold > .fold-row').forEach((b) => b.addEventListener('click', () => {
+  const sec = b.parentElement;
+  sec.classList.toggle('open');
+  b.setAttribute('aria-expanded', String(sec.classList.contains('open')));
+}));
+
+// ---------- tamanho de letra do sistema (iPhone) ----------
+// A app acompanha o tamanho escolhido em Definições → Ecrã e brilho → Tamanho do texto.
+(function systemTextSize() {
+  if (!window.CSS?.supports?.('font', '-apple-system-body')) return;
+  const probe = document.createElement('span');
+  probe.style.cssText = 'font:-apple-system-body;position:absolute;visibility:hidden';
+  probe.textContent = 'x';
+  document.body.append(probe);
+  const px = parseFloat(getComputedStyle(probe).fontSize);
+  probe.remove();
+  if (px > 0 && px !== 17) document.documentElement.style.fontSize = `${Math.min(Math.max(px / 17, 0.85), 1.4) * 100}%`;
+})();
+
 // ---------- avisos (com Desfazer) ----------
 let toastTimer = null;
 function hideToast() { const t = $('#toast'); t.classList.remove('show'); t.hidden = true; document.body.classList.remove('toast-on'); }
@@ -491,6 +593,15 @@ const isMine = (e) => e.paid_by === state.user.id;
 
 function renderSummary() {
   const shared = state.expenses.filter((e) => !e.personal);
+  // linha recolhida: quem pagou, numa frase
+  const paidBy = state.members.map((m) => `${m.user_id === state.user.id ? 'Tu' : m.name} ${fmt(sum(shared.filter((e) => !e.joint && e.paid_by === m.user_id)))}`);
+  const jointTotal = sum(shared.filter((e) => e.joint));
+  $('#summary-sum').textContent = [...paidBy, jointTotal ? `Conjunta ${fmt(jointTotal)}` : null].filter(Boolean).join(' · ');
+  // despesas fixas (só na Casa)
+  const activeRec = state.recurring.filter((r) => r.active);
+  $('#fixed-block').hidden = !isDefaultGroup();
+  $('#fixed-sum').textContent = activeRec.length
+    ? `${activeRec.length} ${activeRec.length === 1 ? 'ativa' : 'ativas'} · ${fmt(sum(activeRec))}/mês` : 'Nenhuma ainda · toca para criar';
   const budgetPersonal = state.expenses.filter((e) => e.personal && e.in_budget);
   const row = (label, value, sub) => el('li', { class: 'readonly' },
     el('div', { class: 'item-main' }, el('div', { class: 'item-desc' }, label),
@@ -518,6 +629,7 @@ function renderSummary() {
 function renderMine() {
   const mine = state.expenses.filter((e) => e.personal && isMine(e));
   const total = sum(mine);
+  $('#mine-sum').textContent = mine.length ? `${mine.length} ${mine.length === 1 ? 'despesa' : 'despesas'} · ${fmt(total)} · só tu vês` : 'Nenhuma neste período · só tu vês';
   const byCat = new Map();
   for (const e of mine) byCat.set(e.category_id ?? null, (byCat.get(e.category_id ?? null) ?? 0) + Number(e.amount));
   const rows = [...byCat.entries()].sort((x, y) => y[1] - x[1]);
@@ -538,7 +650,7 @@ function renderMine() {
 }
 
 function expenseItem(e, { showPayer = true } = {}) {
-  const editable = !isArchived() && (!e.personal || isMine(e));
+  const editable = !e._pending && !isArchived() && (!e.personal || isMine(e));
   let meta;
   if (e.personal) meta = isMine(e) ? 'Pessoal' : `Pessoal · ${nameOf(e.paid_by)}`;
   else if (e.joint) meta = 'Conta conjunta';
@@ -555,6 +667,7 @@ function expenseItem(e, { showPayer = true } = {}) {
     el('div', { class: 'item-main' },
       el('div', { class: 'item-desc' }, e.description),
       el('div', { class: 'item-meta' }, catNode, meta ? ` · ${meta}` : null,
+        e._pending ? el('span', { class: 'pending-tag' }, ' · por enviar') : null,
         e.recurring_id ? el('span', { class: 'tag' }, 'fixa') : null,
         e.personal && e.in_budget ? el('span', { class: 'tag' }, 'no orçamento') : null)),
     el('div', { class: 'item-amount' }, fmt(e.amount)));
@@ -685,6 +798,7 @@ $('#drawer-recurring').addEventListener('click', () => {
   $('#recurring-manager').showModal();
 });
 $('#add-recurring').addEventListener('click', () => openRecurring());
+$('#fixed-open').addEventListener('click', () => { renderRecurring(); $('#recurring-manager').showModal(); });
 $('#new-group').addEventListener('click', async () => {
   const name = prompt('Nome do novo grupo (ex.: Férias Algarve):')?.trim();
   if (!name) return;
@@ -769,11 +883,13 @@ $('#uncat-btn').addEventListener('click', () => {
 
 // ---------- despesa ----------
 const expForm = $('#expense-form');
+expForm.elements.amount.addEventListener('input', () => fitAmount());
 let catTouched = false; // o utilizador escolheu à mão → não sobrepor com sugestão
 const expCat = categoryPicker($('#expense-cats'), {
   onPick: () => { catTouched = true; $('#cat-hint').textContent = ''; },
 });
 expForm.elements.description.addEventListener('input', () => {
+  drawSuggestions();
   if (catTouched) return;
   const id = state.suggest.get(normDesc(expForm.elements.description.value));
   expCat.set(id ?? null);
@@ -828,7 +944,7 @@ function updateRepeatRow() {
   const day = Math.min(d, 28);
   $('#repeat-hint').textContent = d > 28
     ? `Lançada no dia 28 de cada mês (os meses curtos não têm dia ${d}).`
-    : `Lançada automaticamente no dia ${day} de cada mês. Gere as fixas em «Casa ▾» → Despesas fixas.`;
+    : `Lançada automaticamente no dia ${day} de cada mês. Gere as fixas no Resumo → Despesas fixas.`;
 }
 
 function openExpense(e = null, defaultKind = 'split') {
@@ -861,7 +977,9 @@ function openExpense(e = null, defaultKind = 'split') {
     ? `Classificar (faltam ${left})` : (e ? 'Editar despesa' : 'Nova despesa');
   expForm.querySelector('details').open = false;
   $('#expense-sheet').showModal();
-  if (!e) expForm.elements.description.focus();
+  $('#expense-sugg').hidden = true;
+  fitAmount();
+  if (!e) expForm.elements.amount.focus();
 }
 $('#fab').addEventListener('click', () => {
   if (state.tab === 'budget') openBudget();
@@ -908,7 +1026,10 @@ expForm.addEventListener('submit', async (ev) => {
       }));
     }
   } else {
-    ({ error } = await sb.from('expenses').insert({ ...row, group_id: state.groupId }));
+    const full = { ...row, group_id: state.groupId, id: crypto.randomUUID() };
+    if (!navigator.onLine) error = { offline: true };
+    else ({ error } = await sb.from('expenses').insert(full));
+    if (error && (error.offline || isNetworkError(error))) { queueExpense(full); error = null; }
   }
   btn.disabled = false;
   if (error) {
@@ -926,7 +1047,8 @@ expForm.addEventListener('submit', async (ev) => {
     if (state.uncategorized.length) { openExpense(state.uncategorized[0]); return; }
   }
   state.queue = false;
-  toast(edited ? 'Despesa atualizada' : 'Despesa guardada');
+  toast(edited ? 'Despesa atualizada' : lastQueued ? 'Sem ligação · fica no telemóvel e é enviada quando voltar' : 'Despesa guardada');
+  lastQueued = false;
   refresh();
 });
 $('#expense-sheet').addEventListener('close', () => {
@@ -1913,7 +2035,7 @@ async function toggleTask(t) {
   t.done_by = wasDone ? null : state.user.id;
   render();
   const { error } = wasDone ? await sb.rpc('reopen_task', { tid: t.id }) : await sb.rpc('complete_task', { tid: t.id });
-  if (error) alert(`Não foi possível atualizar: ${error.message}`);
+  if (error) toast('Não foi possível atualizar a tarefa. Tenta de novo.');
   else if (!wasDone) {
     notifyTask('completed', t.id);
     toast('Tarefa concluída', async () => { await sb.rpc('reopen_task', { tid: t.id }); await loadTasks(); render(); });
