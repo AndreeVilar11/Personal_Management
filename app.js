@@ -7,7 +7,7 @@ const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 
 // ---------- utilitários ----------
 const $ = (s) => document.querySelector(s);
-const eur = new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR' });
+const eur = new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR', useGrouping: 'always' });
 const fmt = (n) => eur.format(Number(n) || 0);
 const monthFmt = new Intl.DateTimeFormat('pt-PT', { month: 'long', year: 'numeric' });
 const dayFmt = new Intl.DateTimeFormat('pt-PT', { weekday: 'long', day: 'numeric', month: 'short' });
@@ -249,6 +249,13 @@ function subscribe() {
 }
 
 // ---------- desenho ----------
+/** Título do topo: sempre o módulo; por baixo, o grupo ou a lista atual (toca para mudar). */
+function setTitle(title, context = null) {
+  const t = $('#group-title');
+  fill(t, title ? el('span', { class: 't' }, title) : null, context ? el('span', { class: 'ctx' }, context) : null);
+  t.classList.toggle('has-ctx', !!context);
+  $('.topbar').hidden = !title;
+}
 function render() {
   const shop = state.module === 'shopping';
   const home = state.module === 'home';
@@ -261,25 +268,25 @@ function render() {
   $('#topbar-spacer').hidden = shop;
   $('#group-title').classList.toggle('nodrop', home || tasks);
   if (tasks) {
-    $('#group-title').textContent = 'Tarefas';
+    setTitle('Tarefas');
     renderTasks();
     renderDrawer();
     return;
   }
   if (home) {
-    $('#group-title').textContent = 'Família Da Costa Vilar';
+    setTitle(''); // no Início, o título é a saudação
     renderHome();
     renderDrawer();
     return;
   }
   if (shop) {
-    $('#group-title').textContent = currentList()?.name ?? 'Compras';
+    setTitle('Compras', currentList()?.name ?? 'Escolher lista');
     renderShopping();
     renderDrawer();
     return;
   }
   const g = currentGroup();
-  $('#group-title').textContent = g?.name ?? '';
+  setTitle('Finanças', g?.name ?? '');
   const monthly = isDefaultGroup();
   $('#month-label').textContent = monthly ? cap(monthFmt.format(state.month)) : 'Todo o período';
   $('#prev-month').hidden = !monthly;
@@ -288,8 +295,8 @@ function render() {
   $('#next-month').disabled =
     state.month.getFullYear() === now.getFullYear() && state.month.getMonth() === now.getMonth();
   $('#archived-banner').hidden = !isArchived();
-  $('#list-help').textContent = isArchived() ? 'Grupo arquivado: só consulta.'
-    : 'Toca numa despesa para a editar ou apagar. Os acertos também aparecem aqui.';
+  $('#list-help').textContent = isArchived() ? 'Grupo arquivado: só consulta.' : '';
+  $('#list-help').hidden = !isArchived();
   // as despesas pessoais só existem no grupo Casa
   // fora da Casa tudo é partilhado: os filtros não acrescentam nada
   document.querySelector('.filters').hidden = !monthly;
@@ -930,7 +937,8 @@ function renderBudget() {
     );
   }
   $('#budget-period').textContent = isArchived() ? 'Grupo arquivado: só consulta.'
-    : `${monthly ? 'Limite mensal por categoria' : 'Limite para o período todo do grupo'}. Toca numa categoria para definir ou alterar o limite.`;
+    : monthly ? '' : 'Limites para o período todo do grupo.';
+  $('#budget-period').hidden = !$('#budget-period').textContent;
 
   // Categorias com limite
   const list = $('#budget-list');
@@ -960,7 +968,7 @@ function renderBudget() {
       el('div', { class: 'item-main' },
         el('div', { class: 'item-desc' }, id == null ? 'Por classificar' : catName(id) ?? '?'),
         el('div', { class: 'item-meta' }, id == null ? 'Classifica estas despesas em Movimentos'
-          : isArchived() ? 'Sem limite' : 'Toca para definir um limite')),
+          : 'Sem limite')),
       el('div', { class: 'item-amount' }, fmt(v)))));
 }
 
@@ -1288,7 +1296,7 @@ const VIS_HINT = {
 const monthStart = (d = new Date()) => isoDate(new Date(d.getFullYear(), d.getMonth(), 1));
 const monthShort = (iso) => new Intl.DateTimeFormat('pt-PT', { month: 'short' }).format(new Date(iso + 'T12:00')).replace('.', '');
 const monthLong = (iso) => new Intl.DateTimeFormat('pt-PT', { month: 'long', year: 'numeric' }).format(new Date(iso + 'T12:00'));
-const fmt0 = (n) => new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(Number(n) || 0);
+const fmt0 = (n) => new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0, useGrouping: 'always' }).format(Number(n) || 0);
 const canEditAsset = (x) => x.owner == null || x.owner === state.user?.id;
 
 async function loadWealth() {
@@ -1852,7 +1860,7 @@ function renderHome() {
     const b = myBalance(casa.id);
     const txt = Math.abs(b) < 0.005 ? 'Estão quites' : b > 0 ? `${o} deve-te` : `Deves a ${o}`;
     rows.push(el('li', { onclick: () => goFinance({ tab: 'expenses' }) },
-      el('div', { class: 'item-main' }, el('div', { class: 'item-desc' }, txt), el('div', { class: 'item-meta' }, 'Saldo da Casa · toca para ver os movimentos')),
+      el('div', { class: 'item-main' }, el('div', { class: 'item-desc' }, txt), el('div', { class: 'item-meta' }, 'Saldo da Casa')),
       el('div', { class: `item-amount ${b > 0.005 ? 'pos' : b < -0.005 ? 'neg' : ''}` }, fmt(Math.abs(b)))));
     const counted = state.home.expenses.filter((e) => !e.personal || e.in_budget);
     const limits = state.home.budgets;
@@ -1882,7 +1890,7 @@ function renderHome() {
     const n = state.uncategorized.length;
     if (n) rows.push(el('li', { onclick: async () => { await goFinance({ tab: 'expenses' }); state.queue = true; openExpense(state.uncategorized[0]); } },
       el('div', { class: 'item-main' }, el('div', { class: 'item-desc warn-text' }, n === 1 ? '1 despesa por classificar' : `${n} despesas por classificar`),
-        el('div', { class: 'item-meta' }, 'Toca para classificar agora'))));
+        )));
   }
   fill($('#home-finance'), ...rows);
 
@@ -1901,7 +1909,7 @@ function renderHome() {
   fill($('#home-goals'), ...goals.map((g) => goalRow(g, { compact: true })),
     missing ? el('li', { onclick: async () => { state.module = 'finance'; lsSet('module', 'finance'); state.tab = 'wealth'; await refresh(); openBalances(); } },
       el('div', { class: 'item-main' }, el('div', { class: 'item-desc warn-text' }, missing === 1 ? '1 saldo por atualizar este mês' : `${missing} saldos por atualizar este mês`),
-        el('div', { class: 'item-meta' }, 'Toca para atualizar (2 minutos)'))) : null,
+        )) : null,
     !goals.length && state.assets.length ? el('li', { onclick: async () => { state.module = 'finance'; lsSet('module', 'finance'); state.tab = 'wealth'; await refresh(); openGoal(); } },
       el('div', { class: 'item-main' }, el('div', { class: 'item-desc accent-text' }, '+ Criar o primeiro objetivo'))) : null);
 

@@ -462,3 +462,65 @@ ul.list.flat.group-card { border: 1px solid var(--line); border-radius: var(--ra
 
 /* NOTIFICAÇÕES (v11) */
 .home-push-on { text-align: center; color: var(--muted); font-size: .82rem; margin: 18px 0 -6px; }
+
+
+/* ===== DIREÇÃO "SIMPLES" (inspirada em Things 3 e Copilot Money) ===== */
+/* 1. Interface neutra: a cor fica só para o significado (dinheiro a receber/dever, atenção, acima do limite). */
+:root {
+  --bg: #ffffff; --surface: #ffffff; --line: #ececef; --text: #111316; --muted: #7a828c;
+  --accent: #111316; --accent-soft: #f2f3f5; --on-accent: #ffffff; --seg-on: #ffffff; --field: #f4f5f7; --sheet: #ffffff;
+  --pos: #1f8a4c; --neg: #c8412f; --warn: #b7700b; --radius: 14px;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #000000; --surface: #000000; --line: #222428; --text: #f2f3f5; --muted: #8b939c;
+    --accent: #f2f3f5; --accent-soft: #16181b; --on-accent: #000000; --seg-on: #2a2d31; --field: #16181b; --sheet: #121315;
+    --pos: #4cc27e; --neg: #ff7a66; --warn: #f0b04c; }
+}
+/* 2. Sem caixas: listas simples com divisórias finas, como no Things */
+.group-card, ul.list.flat.group-card, .b-card, .b-card.hero, .balance-card, .goal-card, .card-empty {
+  background: none !important; border: 0 !important; box-shadow: none !important; border-radius: 0 !important; }
+.b-card, .b-card.hero, .balance-card { padding: 4px 4px 8px !important; }
+.goal-card { padding: 12px 4px !important; border-bottom: 1px solid var(--line) !important; }
+.list.flat.group-card li, .list li { padding-left: 4px; padding-right: 4px; }
+.list.flat.group-card li + li { border-top: 1px solid var(--line); }
+.list .day-head { background: none !important; padding: 18px 4px 6px !important; text-transform: none; color: var(--muted); }
+.group-card .b-row { padding-left: 4px !important; padding-right: 4px !important; }
+/* 3. Um número grande por ecrã (como no Copilot) */
+.balance-amount, .b-total { font-size: 2.9rem !important; font-weight: 650; letter-spacing: -.035em; line-height: 1.05; }
+.balance-card.compact { align-items: flex-end; }
+.balance-card.compact .balance-amount { font-size: 2.6rem !important; }
+.balance-label, .b-label { font-size: .9rem; color: var(--muted); }
+/* 4. Títulos grandes à esquerda, secções mais respiradas */
+.topbar { padding-top: calc(env(safe-area-inset-top, 0px) + 14px); }
+.topbar h1, .group-title { text-align: left !important; font-size: 1.7rem !important; font-weight: 750 !important; letter-spacing: -.02em; padding-left: 4px; }
+.group-title::after { color: var(--muted); font-size: 1rem !important; }
+.block { margin-top: 30px; }
+.block-head h2 { font-size: 1.2rem; }
+/* 5. Controlos discretos: seletor cinzento claro, botões neutros, + preto */
+.seg, .seg.fin-tabs { background: #f1f2f4; border: 0; }
+@media (prefers-color-scheme: dark) { .seg, .seg.fin-tabs { background: #16181b; } }
+.seg.fin-tabs .tab-btn[aria-pressed="true"], .seg button[aria-pressed="true"] { color: var(--text) !important; }
+.btn.ghost, .btn.secondary, .home-actions .btn { background: var(--accent-soft); border: 0; color: var(--text); }
+.bar { background: var(--accent-soft); }
+.bar-fill { background: var(--text); }
+.modnav { background: var(--bg); }
+.modnav .badge { background: var(--text); color: var(--bg); }
+.tag.warn { background: none; padding: 0; }
+/* ajustes */
+.list { background: none !important; border: 0 !important; border-radius: 0 !important; }
+.list li + li { border-top: 1px solid var(--line); }
+.topbar > span.icon-btn:first-child, #topbar-spacer { display: none; }
+.topbar:has(#group-title:empty) { display: none; }
+.home-hello h1 { font-size: 2rem; font-weight: 750; }
+.bar { height: 6px; }
+.bar-fill { background: #3a3f45; }
+@media (prefers-color-scheme: dark) { .bar-fill { background: #d9dce0; } }
+.lg.acc::before { background: #3a3f45; }
+
+/* Ponto 7: título do módulo à esquerda e, por baixo, o grupo ou a lista (toca para mudar) */
+#group-title { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.1; }
+#group-title::after { content: none !important; }
+#group-title .t { font-size: 1.7rem; font-weight: 750; letter-spacing: -.02em; }
+#group-title .ctx { margin-top: 3px; font-size: .92rem; font-weight: 600; color: var(--muted); letter-spacing: 0; }
+#group-title .ctx::after { content: " ▾"; font-size: .75rem; }
+#group-title.nodrop .ctx::after { content: none; }

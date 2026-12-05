@@ -74,7 +74,7 @@
       <section class="block">
         <header class="block-head">
           <h2>Despesas</h2>
-          <p id="list-help">Toca numa despesa para a editar ou apagar.</p>
+          <p id="list-help" hidden></p>
         </header>
         <div class="filters" role="group" aria-label="Filtrar despesas">
           <button type="button" data-filter="all">Todas</button>
@@ -128,13 +128,12 @@
       </section>
 
       <section class="block" id="kinds-block">
-        <header class="block-head"><h2>Portefólio por tipo</h2><p>Valor no último registo e variação face ao mês anterior.</p></header>
+        <header class="block-head"><h2>Portefólio por tipo</h2></header>
         <ul class="list flat group-card" id="wealth-kinds"></ul>
       </section>
 
       <section class="block">
         <header class="block-head row"><h2>Contas e investimentos</h2><button class="text-btn accent" id="update-balances" type="button">Atualizar saldos</button></header>
-        <p class="hint left small">Toca numa conta para a editar. O + adiciona uma conta ou investimento.</p>
         <ul class="list flat group-card" id="asset-list"></ul>
       </section>
     </section>
@@ -189,7 +188,6 @@
           <button type="button" data-tfilter="mine">Minhas</button>
           <button type="button" data-tfilter="all">Todas</button>
         </div>
-        <p class="hint left small">Toca no círculo quando estiver feita. Toca na tarefa para a editar.</p>
         <div id="task-sections"></div>
         <p class="empty" id="tasks-empty" hidden>Sem tarefas por fazer. Carrega em + para criar uma.</p>
       </section>
@@ -209,7 +207,6 @@
         <section class="block">
           <header class="block-head">
             <h2>Por comprar</h2>
-            <p>Toca no círculo quando meteres no carrinho. Toca no nome para a quantidade e notas.</p>
           </header>
           <ul class="list" id="shop-pending"></ul>
           <p class="empty" id="shop-empty" hidden>Nada por comprar. Escreve acima ou toca num habitual.</p>
@@ -346,7 +343,7 @@
   <dialog id="recurring-manager" class="sheet">
     <div class="sheet-body">
       <h2>Despesas fixas</h2>
-      <p class="hint left">Lançadas automaticamente na Casa, no dia indicado de cada mês. Toca numa fixa para a alterar ou pausar.</p>
+      <p class="hint left">Lançadas automaticamente na Casa, no dia indicado de cada mês.</p>
       <ul class="list" id="recurring-list"></ul>
       <p class="empty" id="recurring-empty">Ainda não há despesas fixas.</p>
       <div class="sheet-actions">
