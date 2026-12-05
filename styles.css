@@ -561,3 +561,12 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
 /* com um aviso no ecrã, o + sobe para não ficar tapado */
 .fab { transition: transform .18s ease; }
 body.toast-on .fab { transform: translateY(-62px); }
+
+/* ===== v14 — deslizar para apagar ===== */
+.swipeable { position: relative; overflow: hidden; touch-action: pan-y; --sx: 0px; }
+.swipeable > :not(.swipe-del) { transform: translateX(var(--sx)); }
+.swipeable.swipe-anim > :not(.swipe-del) { transition: transform .18s ease; }
+.swipe-del { position: absolute; top: 0; bottom: 0; right: 0; width: max(0px, calc(var(--sx) * -1)); overflow: hidden;
+  display: flex; align-items: center; justify-content: center; border: 0; padding: 0; margin: 0;
+  background: var(--neg); color: #fff; font: inherit; font-size: .88rem; font-weight: 600; white-space: nowrap; }
+.swipeable.swipe-anim .swipe-del { transition: width .18s ease; }

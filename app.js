@@ -305,6 +305,70 @@ export function parseTask(text, members, meId, now = new Date()) {
   return { title: title ? title[0].toUpperCase() + title.slice(1) : '', due_on: due, assignee };
 }
 
+// ---------- deslizar para apagar (como no Gmail) ----------
+const SWIPE_OPEN = 92; // largura do botão "Apagar" quando fica aberto
+let openSwipe = null;  // a linha que está aberta (só uma de cada vez)
+function closeSwipe(li = openSwipe) {
+  if (!li) return;
+  li.classList.add('swipe-anim'); li.style.setProperty('--sx', '0px');
+  if (openSwipe === li) openSwipe = null;
+}
+document.addEventListener('pointerdown', (ev) => { if (openSwipe && !openSwipe.contains(ev.target)) closeSwipe(); }, true);
+/**
+ * Liga o gesto a uma linha: deslizar para a esquerda mostra "Apagar"; deslizar até ao fim apaga logo.
+ * O toque normal na linha continua a funcionar; o scroll vertical também (touch-action: pan-y).
+ */
+function swipeToDelete(li, onDelete) {
+  li.classList.add('swipeable');
+  const del = el('button', { class: 'swipe-del', type: 'button', 'aria-label': 'Apagar',
+    onclick: (ev) => { ev.stopPropagation(); go(); } }, 'Apagar');
+  li.append(del);
+  let x0 = 0, y0 = 0, start = 0, sx = 0, dragging = false, decided = false, pid = null;
+  const set = (v) => { sx = v; li.style.setProperty('--sx', `${v}px`); };
+  function go() {
+    li.classList.add('swipe-anim'); set(-li.offsetWidth);
+    if (openSwipe === li) openSwipe = null;
+    setTimeout(onDelete, 160);
+  }
+  li.addEventListener('pointerdown', (ev) => {
+    if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+    x0 = ev.clientX; y0 = ev.clientY; start = openSwipe === li ? -SWIPE_OPEN : 0;
+    dragging = false; decided = false; pid = ev.pointerId;
+  });
+  li.addEventListener('pointermove', (ev) => {
+    if (ev.pointerId !== pid) return;
+    const dx = ev.clientX - x0, dy = ev.clientY - y0;
+    if (!decided) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      decided = true;
+      dragging = Math.abs(dx) > Math.abs(dy) * 1.2 && (dx < 0 || start < 0);
+      if (!dragging) return;
+      if (openSwipe && openSwipe !== li) closeSwipe();
+      li.classList.remove('swipe-anim');
+      try { li.setPointerCapture(pid); } catch { /* sem captura: segue na mesma */ }
+    }
+    if (dragging) set(Math.min(0, start + dx));
+  });
+  const end = (ev) => {
+    if (ev.pointerId !== pid) return;
+    pid = null;
+    if (!dragging) return;
+    dragging = false;
+    li.dataset.swiped = '1'; setTimeout(() => { delete li.dataset.swiped; }, 50); // não abrir a folha
+    li.classList.add('swipe-anim');
+    if (-sx > li.offsetWidth * 0.55) go();
+    else if (-sx > SWIPE_OPEN * 0.6) { set(-SWIPE_OPEN); openSwipe = li; }
+    else closeSwipe(li);
+  };
+  li.addEventListener('pointerup', end);
+  li.addEventListener('pointercancel', end);
+  // um toque numa linha aberta fecha-a; um toque logo a seguir a deslizar não abre a folha
+  li.addEventListener('click', (ev) => {
+    if (li.dataset.swiped || openSwipe === li) { ev.stopPropagation(); ev.preventDefault(); if (!li.dataset.swiped) closeSwipe(li); }
+  }, true);
+  return li;
+}
+
 // ---------- avisos (com Desfazer) ----------
 let toastTimer = null;
 function hideToast() { const t = $('#toast'); t.classList.remove('show'); t.hidden = true; document.body.classList.remove('toast-on'); }
@@ -486,13 +550,14 @@ function expenseItem(e, { showPayer = true } = {}) {
   const cat = catName(e.category_id);
   const catNode = cat ? el('span', { class: 'cat' }, cat)
     : el('span', { class: 'tag warn' }, 'por classificar');
-  return el('li', editable ? { onclick: () => openExpense(e) } : { class: 'readonly' },
+  const li = el('li', editable ? { onclick: () => openExpense(e) } : { class: 'readonly' },
     el('div', { class: 'item-main' },
       el('div', { class: 'item-desc' }, e.description),
       el('div', { class: 'item-meta' }, catNode, meta ? ` · ${meta}` : null,
         e.recurring_id ? el('span', { class: 'tag' }, 'fixa') : null,
         e.personal && e.in_budget ? el('span', { class: 'tag' }, 'no orçamento') : null)),
     el('div', { class: 'item-amount' }, fmt(e.amount)));
+  return editable ? swipeToDelete(li, () => deleteWithUndo('expenses', e, `Apagaste «${e.description}»`, refresh)) : li;
 }
 
 function fillList(list, items) {
@@ -520,10 +585,11 @@ function renderList() {
       .map((e) => ({ date: e.spent_on, ts: e.created_at, node: expenseItem(e) })),
     ...(f === 'mine' ? [] : state.settlements).map((s) => ({
       date: s.settled_on, ts: s.created_at,
-      node: el('li', isArchived() ? { class: 'settlement readonly' } : { class: 'settlement', onclick: () => deleteSettlement(s) },
-        el('div', { class: 'item-main' },
-          el('div', { class: 'item-desc' }, `Acerto: ${nameOf(s.from_user)} → ${nameOf(s.to_user)}`)),
-        el('div', { class: 'item-amount' }, fmt(s.amount))),
+      node: ((li) => isArchived() ? li : swipeToDelete(li, () => deleteSettlement(s)))(
+        el('li', isArchived() ? { class: 'settlement readonly' } : { class: 'settlement', onclick: () => deleteSettlement(s) },
+          el('div', { class: 'item-main' },
+            el('div', { class: 'item-desc' }, `Acerto: ${nameOf(s.from_user)} → ${nameOf(s.to_user)}`)),
+          el('div', { class: 'item-amount' }, fmt(s.amount)))),
     })),
   ].sort(byDateDesc);
   fillList($('#expense-list'), items);
@@ -1185,11 +1251,12 @@ function shopRow(i) {
   const check = el('button', { class: `check${i.checked ? ' on' : ''}`, type: 'button',
     'aria-label': i.checked ? `Tirar ${i.name} do carrinho` : `Meter ${i.name} no carrinho`,
     onclick: (ev) => { ev.stopPropagation(); toggleItem(i); } });
-  return el('li', { class: `shop-row${i.checked ? ' done' : ''}`, onclick: () => openItem(i) },
+  return swipeToDelete(el('li', { class: `shop-row${i.checked ? ' done' : ''}`, onclick: () => openItem(i) },
     check,
     el('div', { class: 'item-main' },
       el('div', { class: 'item-desc' }, i.name, i.quantity != null ? el('span', { class: 'qty' }, ` ${qtyFmt(i.quantity)}`) : null),
-      i.note ? el('div', { class: 'item-meta' }, i.note) : null));
+      i.note ? el('div', { class: 'item-meta' }, i.note) : null)),
+    () => deleteWithUndo('shopping_items', i, `Apagaste «${i.name}»`, async () => { await loadShopping(); render(); }));
 }
 
 function renderShopping() {
@@ -1806,12 +1873,13 @@ function taskRow(t, { compact = false } = {}) {
   else meta.push(el('span', {}, `Feita por ${t.done_by === state.user?.id ? 'ti' : nameOf(t.done_by)}`));
   meta.push(` · ${whoLabel(t)}`);
   if (t.repeat) meta.push(` · ↻ ${REPEAT[t.repeat]}`);
-  return el('li', { class: `shop-row task-row${done ? ' done' : ''}`, onclick: () => compact ? setModule('tasks') : openTask(t) },
+  const li = el('li', { class: `shop-row task-row${done ? ' done' : ''}`, onclick: () => compact ? setModule('tasks') : openTask(t) },
     check,
     el('div', { class: 'item-main' },
       el('div', { class: 'item-desc' }, t.title),
       el('div', { class: 'item-meta' }, ...meta),
       !compact && t.note ? el('div', { class: 'item-meta' }, t.note) : null));
+  return compact ? li : swipeToDelete(li, () => deleteWithUndo('tasks', t, `Apagaste «${t.title}»`, async () => { await loadTasks(); render(); }));
 }
 
 function renderTasks() {
