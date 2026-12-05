@@ -528,3 +528,7 @@ ul.list.flat.group-card { border: 1px solid var(--line); border-radius: var(--ra
 #mod-home { padding-top: calc(env(safe-area-inset-top, 0px) + 14px); }
 body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: env(safe-area-inset-top, 0px);
   background: var(--bg); z-index: 5; pointer-events: none; }
+
+/* Início: saudação primeiro, data por baixo */
+.home-hello h1 { margin: 0; }
+.home-hello .home-date { margin: 4px 0 0; }

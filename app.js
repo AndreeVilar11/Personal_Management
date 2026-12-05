@@ -1058,6 +1058,7 @@ async function loadShopping() {
 }
 
 function setModule(m) {
+  if (m !== state.module) window.scrollTo(0, 0); // cada módulo abre no topo
   state.module = m; lsSet('module', m);
   closePickers();
   render();
