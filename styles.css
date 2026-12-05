@@ -524,3 +524,7 @@ ul.list.flat.group-card { border: 1px solid var(--line); border-radius: var(--ra
 #group-title .ctx { margin-top: 3px; font-size: .92rem; font-weight: 600; color: var(--muted); letter-spacing: 0; }
 #group-title .ctx::after { content: " ▾"; font-size: .75rem; }
 #group-title.nodrop .ctx::after { content: none; }
+/* Início sem barra de topo: respeitar a zona do relógio/bateria no iPhone */
+#mod-home { padding-top: calc(env(safe-area-inset-top, 0px) + 14px); }
+body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: env(safe-area-inset-top, 0px);
+  background: var(--bg); z-index: 5; pointer-events: none; }
