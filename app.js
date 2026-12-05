@@ -351,8 +351,18 @@ function renderSummary() {
       sub ? el('div', { class: 'item-meta' }, sub) : null),
     el('div', { class: 'item-amount' }, fmt(value)));
   fill($('#summary'),
-    ...state.members.map((m) => row(m.user_id === state.user.id ? `${m.name} (tu)` : m.name,
-      sum(shared.filter((e) => !e.joint && e.paid_by === m.user_id)), 'Despesas divididas')),
+    // Por pessoa: as despesas a meias e, à parte, as "deve tudo" (contam pelo valor inteiro no saldo).
+    ...state.members.flatMap((m) => {
+      const paid = shared.filter((e) => !e.joint && e.paid_by === m.user_id);
+      const label = m.user_id === state.user.id ? `${m.name} (tu)` : m.name;
+      const debtor = state.members.find((x) => x.user_id !== m.user_id);
+      const full = paid.filter((e) => e.split === 'full');
+      return [
+        row(label, sum(paid.filter((e) => e.split !== 'full')), 'Despesas a meias'),
+        full.length ? row(label, sum(full), debtor?.user_id === state.user.id
+          ? 'Deves tudo (conta inteira no saldo)' : `${debtor?.name ?? 'O outro'} deve tudo (conta inteira no saldo)`) : null,
+      ];
+    }),
     row('Conta conjunta', sum(shared.filter((e) => e.joint))),
     isDefaultGroup() ? row('Pessoais no orçamento', sum(budgetPersonal), 'Marcadas por cada um para o orçamento') : null,
   );
