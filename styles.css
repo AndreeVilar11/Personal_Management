@@ -570,3 +570,13 @@ body.toast-on .fab { transform: translateY(-62px); }
   display: flex; align-items: center; justify-content: center; border: 0; padding: 0; margin: 0;
   background: var(--neg); color: #fff; font: inherit; font-size: .88rem; font-weight: 600; white-space: nowrap; }
 .swipeable.swipe-anim .swipe-del { transition: width .18s ease; }
+
+/* ===== v15 — folha da despesa numa só fila; título que encolhe ===== */
+.seg.four { grid-template-columns: repeat(4, 1fr); }
+.seg.three { grid-template-columns: repeat(3, 1fr); }
+.seg.four button, .seg.three button { padding-left: 2px; padding-right: 2px; white-space: nowrap; }
+.topbar { transition: padding .15s ease; }
+.topbar.compact { border-bottom: 1px solid var(--line); padding-top: calc(env(safe-area-inset-top, 0px) + 8px); padding-bottom: 8px; background: var(--bg); }
+.topbar.compact #group-title { align-items: center; width: 100%; }
+.topbar.compact #group-title .t { font-size: 1rem; font-weight: 650; }
+.topbar.compact #group-title .ctx { font-size: .78rem; margin-top: 0; }

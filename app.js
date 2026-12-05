@@ -544,7 +544,8 @@ function expenseItem(e, { showPayer = true } = {}) {
   else if (e.joint) meta = 'Conta conjunta';
   else if (e.split === 'full') {
     const debtor = state.members.find((m) => m.user_id !== e.paid_by);
-    meta = `${debtor ? (debtor.user_id === state.user.id ? 'Deves tudo' : `${debtor.name} deve tudo`) : 'Deve tudo'} · pago por ${nameOf(e.paid_by)}`;
+    // quem deve tudo é quem não pagou, por isso "pago por" seria repetido
+    meta = debtor ? (debtor.user_id === state.user.id ? 'Deves tudo' : `${debtor.name} deve tudo`) : 'Deve tudo';
   } else meta = `pago por ${nameOf(e.paid_by)}`; // a meias é o normal: não precisa de etiqueta
   if (!showPayer && e.personal) meta = null;
   const cat = catName(e.category_id);
@@ -785,26 +786,28 @@ const KIND_HINT = {
 };
 function setKind(kind) {
   expForm.dataset.kind = kind;
-  expForm.querySelectorAll('[data-kind]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.kind === kind)));
+  // (o estado dos botões é desenhado em updateSplit, que junta o tipo e a divisão)
   $('#budget-row').hidden = kind !== 'personal';
   $('#paid-by-row').hidden = kind === 'personal';
-  $('#split-row').hidden = kind !== 'split';
   updateSplit();
   updateRepeatRow();
 }
-expForm.querySelectorAll('[data-kind]').forEach((b) => b.addEventListener('click', () => setKind(b.dataset.kind)));
+// Uma só fila: A meias · Deve tudo · Conjunta · Pessoal
+expForm.querySelectorAll('[data-kind]').forEach((b) => b.addEventListener('click', () => {
+  if (b.dataset.split) expForm.dataset.split = b.dataset.split;
+  setKind(b.dataset.kind);
+}));
 
 /** "Metade cada" ou "o outro deve tudo": os nomes acompanham quem pagou (em "Mais opções"). */
-function setSplit(split) { expForm.dataset.split = split; updateSplit(); }
 function updateSplit() {
   const kind = expForm.dataset.kind;
   const split = expForm.dataset.split || 'half';
-  expForm.querySelectorAll('[data-split]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.split === split)));
+  expForm.querySelectorAll('[data-kind]').forEach((b) => b.setAttribute('aria-pressed',
+    String(b.dataset.kind === kind && (kind !== 'split' || b.dataset.split === split))));
   const payerId = expForm.elements.paid_by.value || state.user?.id;
   const debtor = state.members.find((m) => m.user_id !== payerId);
   const payer = state.members.find((m) => m.user_id === payerId);
   const iPaid = payerId === state.user?.id;
-  $('#split-full-btn').textContent = debtor ? (debtor.user_id === state.user?.id ? 'Devo tudo' : `${debtor.name} deve tudo`) : 'Deve tudo';
   if (kind === 'split' && split === 'full') {
     $('#kind-hint').textContent = iPaid
       ? `Pagaste tu; ${debtor?.name ?? 'o outro'} fica a dever o valor total.`
@@ -813,7 +816,6 @@ function updateSplit() {
     $('#kind-hint').textContent = KIND_HINT[kind]?.() ?? '';
   }
 }
-expForm.querySelectorAll('[data-split]').forEach((b) => b.addEventListener('click', () => setSplit(b.dataset.split)));
 expForm.elements.paid_by.addEventListener('change', updateSplit);
 expForm.elements.spent_on.addEventListener('change', updateRepeatRow);
 
@@ -846,7 +848,8 @@ function openExpense(e = null, defaultKind = 'split') {
   expForm.dataset.split = e?.split ?? 'half';
   const allowPersonal = isDefaultGroup() || !!e?.personal;
   expForm.querySelector('[data-kind=personal]').hidden = !allowPersonal;
-  expForm.querySelector('.seg').classList.toggle('two', !allowPersonal);
+  expForm.querySelector('.seg').classList.toggle('four', allowPersonal);
+  expForm.querySelector('.seg').classList.toggle('three', !allowPersonal);
   if (!allowPersonal && defaultKind === 'personal') defaultKind = 'split';
   setKind(e ? (e.personal ? 'personal' : e.joint ? 'joint' : 'split') : defaultKind);
   catTouched = !!e?.category_id;
@@ -2221,6 +2224,14 @@ if (location.hash === '#tarefas') {
   history.replaceState(null, '', location.pathname + location.search);
 }
 navigator.serviceWorker?.addEventListener('message', (e) => { if (e.data?.open === 'tasks') openTasksFromNotification(); });
+
+// Título grande que encolhe ao fazer scroll (como no iPhone)
+const topbarEl = document.querySelector('.topbar');
+let compactTop = false;
+addEventListener('scroll', () => {
+  const c = scrollY > 40;
+  if (c !== compactTop) { compactTop = c; topbarEl.classList.toggle('compact', c); }
+}, { passive: true });
 
 // ---------- arranque ----------
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
