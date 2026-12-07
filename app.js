@@ -649,6 +649,20 @@ function renderMine() {
   );
 }
 
+/** Efeito da despesa no saldo de quem está a ver: + emprestaste, − ficas a dever, 0 não conta. */
+function impactOf(e) {
+  if (e.personal || e.joint) return 0;
+  const share = e.split === 'full' ? Number(e.amount) : Number(e.amount) / 2;
+  return e.paid_by === state.user.id ? share : -share;
+}
+/** Valor à direita: o total a preto e, por baixo, o efeito no saldo (verde / vermelho), como no Splitwise. */
+function amountNode(e) {
+  const imp = impactOf(e);
+  const note = imp > 0 ? el('small', { class: 'pos-text' }, `emprestaste ${fmt(imp)}`)
+    : imp < 0 ? el('small', { class: 'neg-text' }, `ficas a dever ${fmt(-imp)}`)
+    : el('small', { class: 'muted' }, e.joint ? 'não conta no saldo' : isMine(e) ? 'só teu' : `só de ${nameOf(e.paid_by)}`);
+  return el('div', { class: 'amount-stack' }, el('div', { class: 'item-amount' }, fmt(e.amount)), note);
+}
 function expenseItem(e, { showPayer = true } = {}) {
   const editable = !e._pending && !isArchived() && (!e.personal || isMine(e));
   let meta;
@@ -658,7 +672,7 @@ function expenseItem(e, { showPayer = true } = {}) {
     const debtor = state.members.find((m) => m.user_id !== e.paid_by);
     // quem deve tudo é quem não pagou, por isso "pago por" seria repetido
     meta = debtor ? (debtor.user_id === state.user.id ? 'Deves tudo' : `${debtor.name} deve tudo`) : 'Deve tudo';
-  } else meta = `pago por ${nameOf(e.paid_by)}`; // a meias é o normal: não precisa de etiqueta
+  } else meta = null; // a meias: quem pagou já se lê à direita ("emprestaste" / "ficas a dever")
   if (!showPayer && e.personal) meta = null;
   const cat = catName(e.category_id);
   const catNode = cat ? el('span', { class: 'cat' }, cat)
@@ -670,7 +684,7 @@ function expenseItem(e, { showPayer = true } = {}) {
         e._pending ? el('span', { class: 'pending-tag' }, ' · por enviar') : null,
         e.recurring_id ? el('span', { class: 'tag' }, 'fixa') : null,
         e.personal && e.in_budget ? el('span', { class: 'tag' }, 'no orçamento') : null)),
-    el('div', { class: 'item-amount' }, fmt(e.amount)));
+    amountNode(e));
   return editable ? swipeToDelete(li, () => deleteWithUndo('expenses', e, `Apagaste «${e.description}»`, refresh)) : li;
 }
 
@@ -702,8 +716,11 @@ function renderList() {
       node: ((li) => isArchived() ? li : swipeToDelete(li, () => deleteSettlement(s)))(
         el('li', isArchived() ? { class: 'settlement readonly' } : { class: 'settlement', onclick: () => deleteSettlement(s) },
           el('div', { class: 'item-main' },
-            el('div', { class: 'item-desc' }, `Acerto: ${nameOf(s.from_user)} → ${nameOf(s.to_user)}`)),
-          el('div', { class: 'item-amount' }, fmt(s.amount)))),
+            el('div', { class: 'item-desc' }, s.from_user === state.user.id ? `Pagaste a ${nameOf(s.to_user)}`
+              : s.to_user === state.user.id ? `${nameOf(s.from_user)} pagou-te` : `${nameOf(s.from_user)} pagou a ${nameOf(s.to_user)}`),
+            el('div', { class: 'item-meta' }, 'Acerto')),
+          el('div', { class: 'amount-stack' }, el('div', { class: 'item-amount' }, fmt(s.amount)),
+            el('small', { class: 'muted' }, 'acerta o saldo')))),
     })),
   ].sort(byDateDesc);
   fillList($('#expense-list'), items);

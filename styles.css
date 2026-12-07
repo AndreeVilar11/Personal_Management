@@ -536,6 +536,7 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
 /* ===== v13 — FASE 1: contraste, 6 tamanhos, algarismos, modo escuro ===== */
 /* Contraste ≥ 4,5:1 no modo claro (WCAG AA) */
 :root { --muted: #687079; --pos: #177a42; --warn: #9a5c00; --neg: #b8402e; }
+@media (prefers-color-scheme: dark) { :root { --muted: #8b939c; --pos: #4cc27e; --warn: #f0b04c; --neg: #ff7a66; } }
 /* Modo escuro: cinzento muito escuro em vez de preto puro (meio-termo entre iPhone e Android) */
 @media (prefers-color-scheme: dark) {
   :root { --bg: #111214; --surface: #111214; --sheet: #1b1d20; --field: #1d1f22; --seg-on: #2c2f33; --line: #26292d; --accent-soft: #1d1f22; }
@@ -614,3 +615,9 @@ body.toast-on .fab { transform: translateY(-62px); }
 .fold.open .chev { transform: rotate(90deg); }
 #fixed-block + .fold, .fold + .fold { margin-top: 0; }
 #fixed-block + .fold .fold-row, .fold + .fold .fold-row { border-top: 0; }
+
+/* ===== v17 — efeito de cada despesa no saldo (como no Splitwise) ===== */
+.amount-stack { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; text-align: right; flex-shrink: 0; }
+.amount-stack small { font-size: .78rem; font-weight: 500; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.amount-stack small.muted { color: var(--muted); }
+.amount-stack small.pos-text { font-weight: 600; }
