@@ -375,6 +375,7 @@ function swipeToDelete(li, onDelete) {
   li.addEventListener('pointercancel', end);
   // um toque numa linha aberta fecha-a; um toque logo a seguir a deslizar não abre a folha
   li.addEventListener('click', (ev) => {
+    if (ev.target.closest('.swipe-del')) return; // o botão "Apagar" tem de receber o toque
     if (li.dataset.swiped || openSwipe === li) { ev.stopPropagation(); ev.preventDefault(); if (!li.dataset.swiped) closeSwipe(li); }
   }, true);
   return li;
@@ -498,13 +499,20 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => { 
 
 // ---------- avisos (com Desfazer) ----------
 let toastTimer = null;
-function hideToast() { const t = $('#toast'); t.classList.remove('show'); t.hidden = true; document.body.classList.remove('toast-on'); }
+function hideToast() {
+  const t = $('#toast');
+  t.classList.remove('show'); t.hidden = true; document.body.classList.remove('toast-on');
+  try { if (t.matches(':popover-open')) t.hidePopover(); } catch { /* sem popover */ }
+}
 /** Aviso curto na parte de baixo. Com `undo`, mostra "Desfazer" durante 5 segundos. */
 function toast(msg, undo = null) {
   const t = $('#toast');
   fill(t, el('span', {}, msg), undo ? el('button', { type: 'button',
     onclick: async () => { hideToast(); await undo(); } }, 'Desfazer') : null);
-  t.hidden = false; document.body.classList.add('toast-on'); requestAnimationFrame(() => t.classList.add('show'));
+  t.hidden = false; document.body.classList.add('toast-on');
+  // por cima de qualquer folha aberta (camada superior do browser), quando o telemóvel o suporta
+  try { if (t.showPopover) { if (t.matches(':popover-open')) t.hidePopover(); t.showPopover(); } } catch { /* sem popover */ }
+  requestAnimationFrame(() => t.classList.add('show'));
   clearTimeout(toastTimer);
   toastTimer = setTimeout(hideToast, undo ? 5000 : 2200);
 }
@@ -766,14 +774,15 @@ document.querySelectorAll('.filters button').forEach((b) => b.addEventListener('
 function renderRecurring() {
   const list = $('#recurring-list');
   $('#recurring-empty').hidden = state.recurring.length > 0;
-  list.replaceChildren(...state.recurring.map((r) =>
+  list.replaceChildren(...state.recurring.map((r) => swipeToDelete(
     el('li', { class: r.active ? '' : 'inactive', onclick: () => openRecurring(r) },
       el('div', { class: 'item-main' },
         el('div', { class: 'item-desc' }, r.description),
         el('div', { class: 'item-meta' },
           `Dia ${r.day_of_month} · ${catName(r.category_id) ?? 'Outros'} · ${r.personal ? 'Pessoal' : r.joint ? 'Conta conjunta' : `Dividido · pago por ${nameOf(r.paid_by)}`}`,
           r.active ? null : ' · inativa')),
-      el('div', { class: 'item-amount' }, fmt(r.amount)))));
+      el('div', { class: 'item-amount' }, fmt(r.amount))),
+    () => deleteRecurring(r))));
 }
 
 // ---------- navegação ----------
@@ -1190,12 +1199,16 @@ recForm.addEventListener('submit', async (ev) => {
 $('#recurring-delete').addEventListener('click', async () => {
   const r = state.editingRecurring;
   if (!r) return;
+  const ok = await deleteRecurring(r, (msg) => { $('#recurring-error').textContent = msg; });
+  if (ok) $('#recurring-sheet').close();
+});
+/** Apaga uma fixa (as já lançadas ficam) com "Desfazer", que a repõe e volta a ligar os lançamentos. */
+async function deleteRecurring(r, onError = (msg) => toast(msg)) {
   const copy = { ...r };
   // os lançamentos já feitos ficam; guardamos quais eram para o Desfazer os voltar a ligar
   const { data: posted } = await sb.from('expenses').select('id').eq('recurring_id', r.id);
   const { error } = await sb.from('recurring_expenses').delete().eq('id', r.id);
-  if (error) { $('#recurring-error').textContent = `Não foi possível apagar. ${error.message}`; return; }
-  $('#recurring-sheet').close();
+  if (error) { onError(`Não foi possível apagar. ${error.message}`); return false; }
   await refresh();
   toast(`Apagaste a fixa «${r.description}» · as já lançadas ficam`, async () => {
     const { error: e2 } = await sb.from('recurring_expenses').insert(copy);
@@ -1204,7 +1217,8 @@ $('#recurring-delete').addEventListener('click', async () => {
     if (ids.length) await sb.from('expenses').update({ recurring_id: copy.id }).in('id', ids);
     await refresh();
   });
-});
+  return true;
+}
 
 // ---------- orçamento ----------
 /** Fração do período já decorrida (marca de ritmo), ou null se não se aplica. */

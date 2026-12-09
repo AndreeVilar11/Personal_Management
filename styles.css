@@ -644,3 +644,6 @@ body.toast-on .fab { transform: translateY(-62px); }
   background: var(--accent-soft); color: var(--text); display: grid; place-items: center; }
 .theme-btn svg { width: 22px; height: 22px; }
 .home-hello { position: relative; padding-right: 52px; }
+
+/* o aviso usa a camada superior (popover): anular as margens e bordas por omissão */
+.toast[popover] { inset: auto; top: auto; right: auto; left: 50%; bottom: calc(84px + var(--safe-b)); margin: 0; border: 0; overflow: visible; }
