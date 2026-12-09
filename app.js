@@ -66,7 +66,7 @@ const state = {
   budgets: [],       // limites do grupo atual [{id, category_id, amount}]
   editingBudget: null,
   filter: 'all',     // lista de despesas: all | shared | mine
-  module: lsGet('module') || 'home', // home | finance | shopping | tasks
+  module: 'home', // home | finance | shopping | tasks — a app abre sempre no Início
   home: { budgets: [], expenses: [] }, // dados da Casa no mês corrente (para o Início)
   lists: [], items: [], frequent: [],     // compras
   listId: lsGet('listId'),
@@ -471,6 +471,31 @@ document.querySelectorAll('.fold > .fold-row').forEach((b) => b.addEventListener
   if (px > 0 && px !== 17) document.documentElement.style.fontSize = `${Math.min(Math.max(px / 17, 0.85), 1.4) * 100}%`;
 })();
 
+// ---------- aspeto: Automático (como o telemóvel) → Claro → Escuro ----------
+const THEMES = ['auto', 'light', 'dark'];
+const THEME_LABEL = { auto: 'Aspeto automático (como o telemóvel)', light: 'Modo claro', dark: 'Modo escuro' };
+const THEME_ICON = {
+  auto: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg>',
+  light: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
+  dark: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>',
+};
+function applyTheme(t) {
+  if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+  else delete document.documentElement.dataset.theme;
+  const dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => { m.content = dark ? '#111214' : '#ffffff'; m.removeAttribute('media'); });
+  const b = $('#theme-btn');
+  if (b) { b.innerHTML = THEME_ICON[t]; b.setAttribute('aria-label', `${THEME_LABEL[t]} · tocar para mudar`); }
+}
+let theme = THEMES.includes(lsGet('theme')) ? lsGet('theme') : 'auto';
+applyTheme(theme);
+$('#theme-btn').addEventListener('click', () => {
+  theme = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length];
+  lsSet('theme', theme); applyTheme(theme);
+  toast(THEME_LABEL[theme]);
+});
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => { if (theme === 'auto') applyTheme('auto'); });
+
 // ---------- avisos (com Desfazer) ----------
 let toastTimer = null;
 function hideToast() { const t = $('#toast'); t.classList.remove('show'); t.hidden = true; document.body.classList.remove('toast-on'); }
@@ -663,6 +688,11 @@ function amountNode(e) {
     : el('small', { class: 'muted' }, e.joint ? 'não conta no saldo' : isMine(e) ? 'só teu' : `só de ${nameOf(e.paid_by)}`);
   return el('div', { class: 'amount-stack' }, el('div', { class: 'item-amount' }, fmt(e.amount)), note);
 }
+/** Apagar uma despesa. Se veio de uma fixa, só sai deste mês (a fixa continua nos seguintes). */
+function deleteExpense(e) {
+  const msg = e.recurring_id ? `Apagaste «${e.description}» deste mês · a fixa continua` : `Apagaste «${e.description}»`;
+  return deleteWithUndo('expenses', e, msg, refresh);
+}
 function expenseItem(e, { showPayer = true } = {}) {
   const editable = !e._pending && !isArchived() && (!e.personal || isMine(e));
   let meta;
@@ -685,7 +715,7 @@ function expenseItem(e, { showPayer = true } = {}) {
         e.recurring_id ? el('span', { class: 'tag' }, 'fixa') : null,
         e.personal && e.in_budget ? el('span', { class: 'tag' }, 'no orçamento') : null)),
     amountNode(e));
-  return editable ? swipeToDelete(li, () => deleteWithUndo('expenses', e, `Apagaste «${e.description}»`, refresh)) : li;
+  return editable ? swipeToDelete(li, () => deleteExpense(e)) : li;
 }
 
 function fillList(list, items) {
@@ -1076,7 +1106,7 @@ $('#expense-delete').addEventListener('click', async () => {
   const e = state.editingExpense;
   if (!e) return;
   $('#expense-sheet').close();
-  await deleteWithUndo('expenses', e, `Apagaste «${e.description}»`, refresh);
+  await deleteExpense(e);
 });
 
 // ---------- acerto ----------
@@ -1159,10 +1189,21 @@ recForm.addEventListener('submit', async (ev) => {
 
 $('#recurring-delete').addEventListener('click', async () => {
   const r = state.editingRecurring;
-  if (!r || !confirm(`Apagar a despesa fixa "${r.description}"? As já lançadas ficam.`)) return;
-  await sb.from('recurring_expenses').delete().eq('id', r.id);
+  if (!r) return;
+  const copy = { ...r };
+  // os lançamentos já feitos ficam; guardamos quais eram para o Desfazer os voltar a ligar
+  const { data: posted } = await sb.from('expenses').select('id').eq('recurring_id', r.id);
+  const { error } = await sb.from('recurring_expenses').delete().eq('id', r.id);
+  if (error) { $('#recurring-error').textContent = `Não foi possível apagar. ${error.message}`; return; }
   $('#recurring-sheet').close();
-  refresh();
+  await refresh();
+  toast(`Apagaste a fixa «${r.description}» · as já lançadas ficam`, async () => {
+    const { error: e2 } = await sb.from('recurring_expenses').insert(copy);
+    if (e2) { alert(`Não foi possível repor: ${e2.message}`); return; }
+    const ids = (posted ?? []).map((x) => x.id);
+    if (ids.length) await sb.from('expenses').update({ recurring_id: copy.id }).in('id', ids);
+    await refresh();
+  });
 });
 
 // ---------- orçamento ----------
