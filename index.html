@@ -161,31 +161,26 @@
           <h1 id="home-name"></h1>
           <p class="home-date" id="home-date"></p>
         </div>
-        <div class="home-actions">
-          <button class="btn" id="home-new-expense" type="button">+ Despesa</button>
-          <button class="btn" id="home-new-item" type="button">+ Artigo</button>
-          <button class="btn" id="home-new-task" type="button">+ Tarefa</button>
+        <div class="home-actions qa">
+          <button id="home-new-expense" type="button"><span class="ic c-fin">+</span>Despesa</button>
+          <button id="home-new-item" type="button"><span class="ic c-shop">+</span>Artigo</button>
+          <button id="home-new-task" type="button"><span class="ic c-task">+</span>Tarefa</button>
         </div>
 
-        <section class="block">
-          <header class="block-head"><h2>Finanças · Casa</h2></header>
-          <ul class="list flat group-card" id="home-finance"></ul>
-        </section>
-
-        <section class="block">
-          <header class="block-head"><h2>Compras</h2></header>
-          <ul class="list flat group-card" id="home-shopping"></ul>
-        </section>
-
-        <section class="block" id="home-goals-block" hidden>
-          <header class="block-head"><h2>Objetivos</h2></header>
-          <ul class="list flat group-card" id="home-goals"></ul>
-        </section>
-
-        <section class="block">
-          <header class="block-head"><h2>Tarefas · hoje</h2></header>
-          <ul class="list flat group-card" id="home-tasks"></ul>
-        </section>
+        <!-- mosaico: um cartão por módulo, com o número principal; um toque abre o módulo -->
+        <div class="bento">
+          <section class="tile wide" id="home-balance"></section>
+          <section class="tile" id="home-budget"></section>
+          <section class="tile" id="home-shop"></section>
+          <section class="tile wide" id="home-goals-block" hidden>
+            <div class="lab c-goal-t"><span class="ic c-goal" data-icon="goal"></span>Objetivos</div>
+            <ul class="tile-list" id="home-goals"></ul>
+          </section>
+          <section class="tile wide" id="home-tasks-tile">
+            <div class="lab c-task-t"><span class="ic c-task" data-icon="task"></span>Tarefas de hoje</div>
+            <ul class="tile-list" id="home-tasks"></ul>
+          </section>
+        </div>
 
         <div id="home-push"></div>
 

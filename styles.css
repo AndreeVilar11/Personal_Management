@@ -647,3 +647,72 @@ body.toast-on .fab { transform: translateY(-62px); }
 
 /* o aviso usa a camada superior (popover): anular as margens e bordas por omissão */
 .toast[popover] { inset: auto; top: auto; right: auto; left: 50%; bottom: calc(84px + var(--safe-b)); margin: 0; border: 0; overflow: visible; }
+
+/* ===== v20 — linguagem "mosaico": fundo + cartões em toda a app; cor por módulo ===== */
+:root { --page: #f2f2f7; --card: #ffffff; --card-line: #e5e5ea; --seg-bg: #e3e3e8; --seg-on-bg: #ffffff;
+  --m-fin: #1f8a4c; --m-shop: #c96512; --m-goal: #6b4ce6; --m-task: #2f6fd1; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --page: #000000; --card: #1c1c1e; --card-line: #2c2c2e; --seg-bg: #1c1c1e; --seg-on-bg: #3a3a3c;
+  --m-fin: #4cc27e; --m-shop: #f0a050; --m-goal: #9b86ff; --m-task: #6aa3ee; } }
+:root[data-theme="dark"] { --page: #000000; --card: #1c1c1e; --card-line: #2c2c2e; --seg-bg: #1c1c1e; --seg-on-bg: #3a3a3c;
+  --m-fin: #4cc27e; --m-shop: #f0a050; --m-goal: #9b86ff; --m-task: #6aa3ee; }
+
+/* fundo da página e barras */
+body, #app, .topbar, .topbar.compact, .modnav { background: var(--page) !important; }
+body::before { background: var(--page); }
+/* número principal de cada ecrã num cartão */
+.balance-card, .b-card.hero, #wealth-head { background: var(--card) !important; border-radius: 20px !important; padding: 16px !important; margin-top: 14px; border: 0 !important; }
+/* listas agrupadas em cartões */
+.list, .group-card, ul.list.flat.group-card { background: var(--card) !important; border: 0 !important; border-radius: 18px !important; padding: 0 16px !important; overflow: hidden; }
+.list li, .group-card li { padding-left: 0 !important; padding-right: 0 !important; }
+.list li + li, .group-card li + li { border-top-color: var(--card-line) !important; }
+.list .day-head { padding: 14px 0 4px !important; background: none !important; }
+.list .day-head + li { border-top: 0 !important; }
+.sheet .list, .sheet .group-card { background: none !important; padding: 0 !important; border-radius: 0 !important; }
+.goal-card { background: var(--card) !important; border-radius: 18px !important; padding: 14px 16px !important; border: 0 !important; margin-bottom: 10px; }
+.fold-row { background: var(--card); border: 0 !important; border-radius: 18px; padding: 14px 16px; margin-top: 10px; }
+.fold.open .fold-row { border-radius: 18px 18px 0 0; }
+.fold.open .fold-body { background: var(--card); border-radius: 0 0 18px 18px; padding: 0 0 6px; }
+.fold.open .fold-body .group-card { border-radius: 0 !important; }
+.seg, .seg.fin-tabs { background: var(--seg-bg) !important; }
+.seg button[aria-pressed="true"], .seg.fin-tabs .tab-btn[aria-pressed="true"] { background: var(--seg-on-bg) !important; }
+.sheet .seg { background: var(--field) !important; }
+.filters button:not([aria-pressed="true"]) { background: var(--card); border-color: transparent; }
+.quick-task input, #shop-add input, .shop-add input { background: var(--card) !important; }
+.swipe-del { border-radius: 0; }
+.swipeable { background: var(--card); }
+
+/* cor de cada módulo: título do topo e separador ativo da barra de baixo */
+body[data-module="finance"] #group-title .t, .modnav [data-module="finance"].active { color: var(--m-fin); }
+body[data-module="shopping"] #group-title .t, .modnav [data-module="shopping"].active { color: var(--m-shop); }
+body[data-module="tasks"] #group-title .t, .modnav [data-module="tasks"].active { color: var(--m-task); }
+
+/* Início em mosaico */
+.c-fin { background: var(--m-fin); } .c-shop { background: var(--m-shop); } .c-goal { background: var(--m-goal); } .c-task { background: var(--m-task); }
+.c-fin-t { color: var(--m-fin); } .c-shop-t { color: var(--m-shop); } .c-goal-t { color: var(--m-goal); } .c-task-t { color: var(--m-task); }
+.qa { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 14px; }
+.qa button { background: var(--card); border: 0; border-radius: 16px; padding: 12px 6px; display: flex; flex-direction: column; align-items: center; gap: 6px;
+  font: inherit; font-size: .88rem; font-weight: 600; color: var(--text); }
+.qa .ic { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-size: 1.2rem; line-height: 1; }
+:root[data-theme="dark"] .qa .ic, :root[data-theme="dark"] .bento .ic { color: #000; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .qa .ic, :root:not([data-theme="light"]) .bento .ic { color: #000; } }
+.bento { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+.tile { background: var(--card); border-radius: 20px; padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; min-height: 118px; cursor: pointer; min-width: 0; }
+.tile[hidden] { display: none; }
+.tile.wide { grid-column: span 2; min-height: 0; cursor: default; }
+#home-balance { cursor: pointer; }
+.tile:active { filter: brightness(.97); }
+.tile .lab { display: flex; align-items: center; gap: 7px; font-size: .88rem; font-weight: 700; cursor: pointer; }
+.tile .lab .ic { width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center; color: #fff; flex: none; }
+.tile .lab .ic svg { width: 14px; height: 14px; }
+.tile .big { font-size: 1.7rem; font-weight: 700; letter-spacing: -.02em; margin-top: auto; font-variant-numeric: tabular-nums; }
+.tile .big.huge { font-size: 2.9rem; margin-top: 0; }
+.tile .sub { font-size: .78rem; color: var(--muted); }
+.tile .bar { margin-top: 6px; }
+.tile-link { border: 0; background: none; padding: 2px 0; text-align: left; font: inherit; font-size: .78rem; color: var(--muted); }
+.tile-link.warn-text { color: var(--warn); font-weight: 600; font-size: .88rem; margin-top: 4px; }
+.tile-list { list-style: none; margin: 4px 0 0; padding: 0; }
+.tile-list li { display: flex; align-items: center; gap: 12px; padding: 10px 0; cursor: pointer; }
+.tile-list li + li { border-top: 1px solid var(--card-line); }
+.tile-list li.readonly { cursor: default; }
+.tile-list .item-main { min-width: 0; flex: 1; }
+.theme-btn { background: var(--card) !important; }
