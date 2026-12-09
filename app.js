@@ -8,7 +8,10 @@ const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // ---------- utilitários ----------
 const $ = (s) => document.querySelector(s);
 const eur = new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR', useGrouping: 'always' });
-const fmt = (n) => eur.format(Number(n) || 0);
+// Modo privado: esconde todos os valores em dinheiro (para mostrar a app a outras pessoas)
+let privacy = (() => { try { return localStorage.getItem('privacy') === '1'; } catch { return false; } })();
+const MASK = '•••• €';
+const fmt = (n) => privacy ? MASK : eur.format(Number(n) || 0);
 const monthFmt = new Intl.DateTimeFormat('pt-PT', { month: 'long', year: 'numeric' });
 const dayFmt = new Intl.DateTimeFormat('pt-PT', { weekday: 'long', day: 'numeric', month: 'short' });
 const pad = (n) => String(n).padStart(2, '0');
@@ -496,6 +499,24 @@ $('#theme-btn').addEventListener('click', () => {
   toast(THEME_LABEL[theme]);
 });
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => { if (theme === 'auto') applyTheme('auto'); });
+
+// ---------- modo privado (olho) ----------
+const EYE_ON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+const EYE_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.7 10.7 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6A17 17 0 0 0 2 12s3.6 7 10 7a10 10 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
+function drawPrivacyBtn() {
+  const b = $('#privacy-btn');
+  b.innerHTML = privacy ? EYE_OFF : EYE_ON;
+  b.setAttribute('aria-label', privacy ? 'Mostrar valores' : 'Esconder valores');
+  b.setAttribute('aria-pressed', String(privacy));
+  document.body.classList.toggle('private', privacy);
+}
+drawPrivacyBtn();
+$('#privacy-btn').addEventListener('click', () => {
+  privacy = !privacy;
+  lsSet('privacy', privacy ? '1' : '0');
+  drawPrivacyBtn(); render();
+  toast(privacy ? 'Valores escondidos · toca no olho para os mostrar' : 'Valores visíveis');
+});
 
 // ---------- avisos (com Desfazer) ----------
 let toastTimer = null;
@@ -1652,7 +1673,7 @@ const VIS_HINT = {
 const monthStart = (d = new Date()) => isoDate(new Date(d.getFullYear(), d.getMonth(), 1));
 const monthShort = (iso) => new Intl.DateTimeFormat('pt-PT', { month: 'short' }).format(new Date(iso + 'T12:00')).replace('.', '');
 const monthLong = (iso) => new Intl.DateTimeFormat('pt-PT', { month: 'long', year: 'numeric' }).format(new Date(iso + 'T12:00'));
-const fmt0 = (n) => new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0, useGrouping: 'always' }).format(Number(n) || 0);
+const fmt0 = (n) => privacy ? MASK : new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0, useGrouping: 'always' }).format(Number(n) || 0);
 const canEditAsset = (x) => x.owner == null || x.owner === state.user?.id;
 
 async function loadWealth() {

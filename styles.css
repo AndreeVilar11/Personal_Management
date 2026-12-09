@@ -716,3 +716,8 @@ body[data-module="tasks"] #group-title .t, .modnav [data-module="tasks"].active 
 .tile-list li.readonly { cursor: default; }
 .tile-list .item-main { min-width: 0; flex: 1; }
 .theme-btn { background: var(--card) !important; }
+
+/* ===== v21 — modo privado ===== */
+.home-hello { padding-right: 104px; }
+.privacy-btn { right: 52px !important; }
+.privacy-btn[aria-pressed="true"] { color: var(--accent); }
