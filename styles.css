@@ -207,7 +207,7 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1
 .b-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; }
 .b-label { margin: 0; color: var(--muted); font-size: .88rem; }
 .b-total { margin: 4px 0 12px; font-size: 1.7rem; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-.b-total span { font-size: 1rem; font-weight: 500; color: var(--muted); letter-spacing: 0; }
+.b-total span { font-size: 1rem; font-weight: 600; color: var(--muted); letter-spacing: 0; }
 .b-sub { margin: 10px 0 0; color: var(--muted); font-size: .88rem; }
 .b-list { list-style: none; margin: 4px 0 12px; padding: 0; display: grid; gap: 10px; }
 .b-list:empty { display: none; }
@@ -498,13 +498,13 @@ ul.list.flat.group-card { border: 1px solid var(--line); border-radius: var(--ra
 .list .day-head { background: none !important; padding: 18px 4px 6px !important; text-transform: none; color: var(--muted); }
 .group-card .b-row { padding-left: 4px !important; padding-right: 4px !important; }
 /* 3. Um número grande por ecrã (como no Copilot) */
-.balance-amount, .b-total { font-size: 2.9rem !important; font-weight: 650; letter-spacing: -.035em; line-height: 1.05; }
+.balance-amount, .b-total { font-size: 2.9rem !important; font-weight: 700; letter-spacing: -.035em; line-height: 1.05; }
 .balance-card.compact { align-items: flex-end; }
 .balance-card.compact .balance-amount { font-size: 2.9rem !important; }
 .balance-label, .b-label { font-size: .88rem; color: var(--muted); }
 /* 4. Títulos grandes à esquerda, secções mais respiradas */
 .topbar { padding-top: calc(env(safe-area-inset-top, 0px) + 14px); }
-.topbar h1, .group-title { text-align: left !important; font-size: 1.7rem !important; font-weight: 750 !important; letter-spacing: -.02em; padding-left: 4px; }
+.topbar h1, .group-title { text-align: left !important; font-size: 1.7rem !important; font-weight: 700 !important; letter-spacing: -.02em; padding-left: 4px; }
 .group-title::after { color: var(--muted); font-size: 1rem !important; }
 .block { margin-top: 30px; }
 .block-head h2 { font-size: 1.2rem; }
@@ -524,7 +524,7 @@ ul.list.flat.group-card { border: 1px solid var(--line); border-radius: var(--ra
 .list li + li { border-top: 1px solid var(--line); }
 .topbar > span.icon-btn:first-child, #topbar-spacer { display: none; }
 .topbar:has(#group-title:empty) { display: none; }
-.home-hello h1 { font-size: 1.7rem; font-weight: 750; }
+.home-hello h1 { font-size: 1.7rem; font-weight: 700; }
 .bar { height: 6px; }
 .bar-fill { background: #3a3f45; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .bar-fill { background: #d9dce0; } }
@@ -534,7 +534,7 @@ ul.list.flat.group-card { border: 1px solid var(--line); border-radius: var(--ra
 /* Ponto 7: título do módulo à esquerda e, por baixo, o grupo ou a lista (toca para mudar) */
 #group-title { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.1; }
 #group-title::after { content: none !important; }
-#group-title .t { font-size: 1.7rem; font-weight: 750; letter-spacing: -.02em; }
+#group-title .t { font-size: 1.7rem; font-weight: 700; letter-spacing: -.02em; }
 #group-title .ctx { margin-top: 3px; font-size: .88rem; font-weight: 600; color: var(--muted); letter-spacing: 0; }
 #group-title .ctx::after { content: " ▾"; font-size: .78rem; }
 #group-title.nodrop .ctx::after { content: none; }
@@ -593,18 +593,18 @@ body.toast-on .fab { transform: translateY(-62px); }
 .topbar { transition: padding .15s ease; }
 .topbar.compact { border-bottom: 1px solid var(--line); padding-top: calc(env(safe-area-inset-top, 0px) + 8px); padding-bottom: 8px; background: var(--bg); }
 .topbar.compact #group-title { align-items: center; width: 100%; }
-.topbar.compact #group-title .t { font-size: 1rem; font-weight: 650; }
+.topbar.compact #group-title .t { font-size: 1rem; font-weight: 700; }
 .topbar.compact #group-title .ctx { font-size: .78rem; margin-top: 0; }
 
 /* ===== v16 — usabilidade ===== */
 /* 1. valor em grande no topo da folha */
 .amount-hero { display: flex; align-items: baseline; gap: 6px; margin: 2px 0 10px; }
-.amount-hero input { flex: 0 0 auto; min-width: 2em; max-width: 80%; border: 0 !important; background: none !important; padding: 0 !important; box-shadow: none !important;
-  font-size: 2.9rem; font-weight: 650; letter-spacing: -.03em; color: var(--text); font-variant-numeric: tabular-nums; outline: none; }
+.amount-hero input { flex: 0 0 auto; min-width: 1ch; max-width: 80%; border: 0 !important; background: none !important; padding: 0 !important; box-shadow: none !important;
+  font-size: 2.9rem; font-weight: 700; letter-spacing: -.03em; color: var(--text); font-variant-numeric: tabular-nums; outline: none; }
 .amount-hero input::placeholder { color: var(--line); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .amount-hero input::placeholder { color: #3a3e43; } }
 :root[data-theme="dark"] .amount-hero input::placeholder { color: #3a3e43; }
-.amount-hero span { font-size: 1.7rem; font-weight: 650; color: var(--muted); }
+.amount-hero span { font-size: 1.7rem; font-weight: 700; color: var(--muted); }
 .sugg { margin: -4px 0 12px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
 .sugg button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; border: 0; background: none;
   padding: 10px 12px; text-align: left; font: inherit; color: var(--text); }
@@ -633,7 +633,7 @@ body.toast-on .fab { transform: translateY(-62px); }
 
 /* ===== v17 — efeito de cada despesa no saldo (como no Splitwise) ===== */
 .amount-stack { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; text-align: right; flex-shrink: 0; }
-.amount-stack small { font-size: .78rem; font-weight: 500; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.amount-stack small { font-size: .78rem; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .amount-stack small.muted { color: var(--muted); }
 .amount-stack small.pos-text { font-weight: 600; }
 
@@ -721,3 +721,39 @@ body[data-module="tasks"] #group-title .t, .modnav [data-module="tasks"].active 
 .home-hello { padding-right: 104px; }
 .privacy-btn { right: 52px !important; }
 .privacy-btn[aria-pressed="true"] { color: var(--accent); }
+
+/* ===== v23 — coerência (só aspeto) ===== */
+/* 1. barras com cor também no escuro (o cinzento-claro do escuro tapava o âmbar e o vermelho) */
+.bar.warn .bar-fill, :root:not([data-theme="light"]) .bar.warn .bar-fill { background: var(--warn); }
+.bar.over .bar-fill, :root:not([data-theme="light"]) .bar.over .bar-fill { background: var(--neg); }
+/* 2. objetivos na cor do módulo; o âmbar fica só para avisos */
+.bar.goal .bar-fill, :root:not([data-theme="light"]) .bar.goal .bar-fill { background: var(--m-goal); }
+.lg.pos::before { background: var(--pos); }
+/* 5. escala de letra: <small> sem tamanho próprio usa o tamanho pequeno da escala */
+small { font-size: .88rem; }
+/* 6. ligações de texto com zona de toque de 44 px, sem mudar o aspeto */
+#new-goal, #update-balances, #shop-clear, #logout, .tile-link { position: relative; }
+#new-goal::after, #update-balances::after, #shop-clear::after, #logout::after, .tile-link::after {
+  content: ''; position: absolute; inset: -12px -8px; }
+.tile-link { padding: 6px 0; }
+/* 8. interruptor no lugar da caixa de seleção nativa */
+.switch { grid-template-columns: 1fr auto; column-gap: 12px; }
+.switch span { grid-column: 1; grid-row: 1; }
+.switch small { grid-column: 1; margin-top: 0; }
+.switch input { grid-column: 2; grid-row: 1 / span 2; align-self: center; appearance: none; -webkit-appearance: none;
+  width: 46px; height: 28px; border-radius: 99px; background: var(--line); border: 0; padding: 0; margin: 0; position: relative;
+  cursor: pointer; transition: background .2s; flex: none; }
+.switch input::before { content: ''; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / .25); transition: transform .2s; }
+.switch input:checked { background: var(--pos); }
+.switch input:checked::before { transform: translateX(18px); }
+.more summary { list-style: none; display: flex; align-items: center; gap: 6px; min-height: 44px; }
+.more summary::-webkit-details-marker { display: none; }
+.more summary::after { content: '›'; font-size: 1.2rem; line-height: 1; transition: transform .2s; }
+.more[open] summary::after { transform: rotate(90deg); }
+/* 7. Nada/Tudo/Valor/% como segmento (escolha exclusiva), igual a "Dividido / Deve tudo / …" */
+.alloc-row .seg.pick { margin-top: 8px; background: var(--seg-bg, var(--bg)); border-radius: 12px; padding: 3px; }
+/* 9. cartões lado a lado no Início: o número fica logo abaixo do título nos dois */
+.tile .big { margin-top: 2px; }
+/* B1 — tarefas: campo + botão, como nas Compras */
+.quick-task.shop-add input { flex: 1; width: auto; min-width: 0; }

@@ -82,7 +82,7 @@
         <div class="filters" role="group" aria-label="Filtrar despesas">
           <button type="button" data-filter="all">Todas</button>
           <button type="button" data-filter="shared">Partilhadas</button>
-          <button type="button" data-filter="mine">Só minhas</button>
+          <button type="button" data-filter="mine">Minhas</button>
         </div>
         <ul class="list" id="expense-list"></ul>
         <p class="empty" id="empty" hidden>Sem despesas neste mês. Carrega em + para registar.</p>
@@ -198,14 +198,14 @@
           <button type="button" data-tfilter="mine">Minhas</button>
           <button type="button" data-tfilter="all">Todas</button>
         </div>
-        <form class="quick-task" id="quick-task" autocomplete="off">
+        <form class="quick-task shop-add" id="quick-task" autocomplete="off">
           <input id="quick-task-input" enterkeyhint="done" placeholder="Nova tarefa… (ex.: Regar amanhã)" aria-label="Nova tarefa" />
-          <p class="quick-task-hint" id="quick-task-hint" hidden></p>
+          <button type="submit" class="shop-add-btn" aria-label="Adicionar tarefa (vazio: abrir a folha completa)">+</button>
         </form>
+        <p class="quick-task-hint" id="quick-task-hint" hidden></p>
         <div id="task-sections"></div>
         <p class="empty" id="tasks-empty" hidden>Sem tarefas por fazer. Carrega em + para criar uma.</p>
       </section>
-      <button class="fab" id="task-fab" aria-label="Nova tarefa">+</button>
     </div>
 
     <!-- MÓDULO COMPRAS -->
@@ -281,7 +281,7 @@
       <label class="amount-hero" aria-label="Valor em euros"><input name="amount" inputmode="decimal" required placeholder="0,00" autocomplete="off" /><span>€</span></label>
       <div class="kind">
         <div class="seg four" role="group" aria-label="Tipo de despesa">
-          <button type="button" data-kind="split" data-split="half">A meias</button>
+          <button type="button" data-kind="split" data-split="half">Dividido</button>
           <button type="button" data-kind="split" data-split="full">Deve tudo</button>
           <button type="button" data-kind="joint">Conjunta</button>
           <button type="button" data-kind="personal">Pessoal</button>
@@ -434,7 +434,7 @@
       <label>Até quando (opcional)<input name="target_date" type="month" /></label>
       <div class="cat-field">
         <span class="field-label">De onde vem o dinheiro</span>
-        <p class="kind-hint" id="goal-alloc-hint">Escolhe que parte de cada conta conta para este objetivo.</p>
+        <p class="kind-hint" id="goal-alloc-hint">Escolhe quanto de cada conta é para este objetivo.</p>
         <div class="alloc-list" id="goal-allocs"></div>
       </div>
       <p class="error" id="goal-error" role="alert"></p>
@@ -487,7 +487,7 @@
       <h2 id="recurring-title">Nova despesa fixa</h2>
       <div class="kind">
         <div class="seg" role="group" aria-label="Tipo de despesa fixa">
-          <button type="button" data-rkind="split">Dividir</button>
+          <button type="button" data-rkind="split">Dividido</button>
           <button type="button" data-rkind="joint">Conjunta</button>
           <button type="button" data-rkind="personal">Pessoal</button>
         </div>
