@@ -1,0 +1,207 @@
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from '../config.js';
+
+export const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+  auth: { persistSession: true, autoRefreshToken: true },
+});
+
+// ---------- utilitários ----------
+export const $ = (s) => document.querySelector(s);
+const eur = new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR', useGrouping: 'always' });
+// Modo privado: esconde todos os valores em dinheiro (para mostrar a app a outras pessoas)
+export let privacy = (() => { try { return localStorage.getItem('privacy') === '1'; } catch { return false; } })();
+export function setPrivacy(on) { privacy = on; }
+export const MASK = '•••• €';
+export const fmt = (n) => privacy ? MASK : eur.format(Number(n) || 0);
+export const monthFmt = new Intl.DateTimeFormat('pt-PT', { month: 'long', year: 'numeric' });
+export const dayFmt = new Intl.DateTimeFormat('pt-PT', { weekday: 'long', day: 'numeric', month: 'short' });
+const pad = (n) => String(n).padStart(2, '0');
+export const isoDate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+export const today = () => isoDate(new Date());
+export const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** Aceita "12,5", "12.50", "1 234,56" → 12.5 / 12.5 / 1234.56 ; inválido → NaN */
+export function parseAmount(v) {
+  let s = String(v ?? '').trim().replace(/\s|€/g, '');
+  if (s.includes(',') && s.includes('.')) s = s.replace(/\./g, '');
+  s = s.replace(',', '.');
+  if (!/^\d+(\.\d{1,2})?$/.test(s)) return NaN;
+  return Math.round(parseFloat(s) * 100) / 100;
+}
+export const amountToInput = (n) => String(Number(n).toFixed(2)).replace('.', ',');
+
+/** Como replaceChildren, mas ignora elementos vazios (null/undefined/false). */
+export function fill(node, ...children) {
+  node.replaceChildren(...children.filter((c) => c != null && c !== false));
+}
+
+export function el(tag, attrs = {}, ...children) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'class') e.className = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v);
+  }
+  for (const c of children) if (c != null) e.append(c);
+  return e;
+}
+
+// ---------- estado ----------
+export function lsGet(k) { try { return localStorage.getItem(k); } catch { return null; } }
+export function lsSet(k, v) { try { localStorage.setItem(k, v); } catch { /* sem armazenamento */ } }
+export const state = {
+  user: null,
+  members: [],      // [{user_id, name}]
+  balances: [],     // [{user_id, name, balance}]
+  expenses: [],     // do mês visível
+  settlements: [],  // do mês visível
+  recurring: [],
+  month: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
+  editingExpense: null,
+  editingRecurring: null,
+  tab: 'expenses',
+  categories: [],   // [{id, name, sort, active}]
+  usage: new Map(), // category_id → nº de usos (90 dias)
+  suggest: new Map(), // descrição normalizada → category_id
+  uncategorized: [], // despesas antigas sem categoria (editáveis por mim)
+  queue: false,      // a classificar em sequência
+  groups: [],        // [{id, name, is_default, archived_at}]
+  allBalances: [],   // saldos de todos os grupos
+  budgets: [],       // limites do grupo atual [{id, category_id, amount}]
+  editingBudget: null,
+  filter: 'all',     // lista de despesas: all | shared | mine
+  module: 'home', // home | finance | shopping | tasks — a app abre sempre no Início
+  home: { budgets: [], expenses: [] }, // dados da Casa no mês corrente (para o Início)
+  lists: [], items: [], frequent: [],     // compras
+  listId: lsGet('listId'),
+  finishDismissed: new Set(),
+  editingItem: null, editingList: null,
+  tasks: [], tfilter: lsGet('tfilter') || 'mine', editingTask: null,
+  assets: [], snaps: [], series: [], goals: [], allocs: [], progress: [], // património
+  history: [], // despesas recentes do grupo (sugestões ao escrever)
+  editingAsset: null, editingGoal: null,
+  groupId: (() => { try { return localStorage.getItem('groupId'); } catch { return null; } })(),
+};
+export const currentGroup = () => state.groups.find((g) => g.id === state.groupId);
+export const isDefaultGroup = () => !!currentGroup()?.is_default;
+export const isArchived = () => !!currentGroup()?.archived_at;
+export const groupOpen = (id) => { const g = state.groups.find((x) => x.id === id); return g && !g.archived_at; };
+export const myBalance = (gid) => Number(state.allBalances.find((b) => b.group_id === gid && b.user_id === state.user.id)?.balance ?? 0);
+export const catName = (id) => state.categories.find((c) => c.id === id)?.name;
+export const normDesc = (s) => String(s ?? '').trim().toLowerCase();
+export const nameOf = (id) => state.members.find((m) => m.user_id === id)?.name ?? '?';
+export const me = () => state.members.find((m) => m.user_id === state.user?.id);
+export const other = () => state.members.find((m) => m.user_id !== state.user?.id);
+
+// ---------- deslizar para apagar (como no Gmail) ----------
+const SWIPE_OPEN = 92; // largura do botão "Apagar" quando fica aberto
+let openSwipe = null;  // a linha que está aberta (só uma de cada vez)
+function closeSwipe(li = openSwipe) {
+  if (!li) return;
+  li.classList.add('swipe-anim'); li.style.setProperty('--sx', '0px');
+  if (openSwipe === li) openSwipe = null;
+}
+document.addEventListener('pointerdown', (ev) => { if (openSwipe && !openSwipe.contains(ev.target)) closeSwipe(); }, true);
+/**
+ * Liga o gesto a uma linha: deslizar para a esquerda mostra "Apagar"; deslizar até ao fim apaga logo.
+ * O toque normal na linha continua a funcionar; o scroll vertical também (touch-action: pan-y).
+ */
+export function swipeToDelete(li, onDelete) {
+  li.classList.add('swipeable');
+  const del = el('button', { class: 'swipe-del', type: 'button', 'aria-label': 'Apagar',
+    onclick: (ev) => { ev.stopPropagation(); go(); } }, 'Apagar');
+  li.append(del);
+  let x0 = 0, y0 = 0, start = 0, sx = 0, dragging = false, decided = false, pid = null;
+  const set = (v) => { sx = v; li.style.setProperty('--sx', `${v}px`); };
+  function go() {
+    li.classList.add('swipe-anim'); set(-li.offsetWidth);
+    if (openSwipe === li) openSwipe = null;
+    setTimeout(onDelete, 160);
+  }
+  li.addEventListener('pointerdown', (ev) => {
+    if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+    x0 = ev.clientX; y0 = ev.clientY; start = openSwipe === li ? -SWIPE_OPEN : 0;
+    dragging = false; decided = false; pid = ev.pointerId;
+  });
+  li.addEventListener('pointermove', (ev) => {
+    if (ev.pointerId !== pid) return;
+    const dx = ev.clientX - x0, dy = ev.clientY - y0;
+    if (!decided) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      decided = true;
+      dragging = Math.abs(dx) > Math.abs(dy) * 1.2 && (dx < 0 || start < 0);
+      if (!dragging) return;
+      if (openSwipe && openSwipe !== li) closeSwipe();
+      li.classList.remove('swipe-anim');
+      try { li.setPointerCapture(pid); } catch { /* sem captura: segue na mesma */ }
+    }
+    if (dragging) set(Math.min(0, start + dx));
+  });
+  const end = (ev) => {
+    if (ev.pointerId !== pid) return;
+    pid = null;
+    if (!dragging) return;
+    dragging = false;
+    li.dataset.swiped = '1'; setTimeout(() => { delete li.dataset.swiped; }, 50); // não abrir a folha
+    li.classList.add('swipe-anim');
+    if (-sx > li.offsetWidth * 0.55) go();
+    else if (-sx > SWIPE_OPEN * 0.6) { set(-SWIPE_OPEN); openSwipe = li; }
+    else closeSwipe(li);
+  };
+  li.addEventListener('pointerup', end);
+  li.addEventListener('pointercancel', end);
+  // um toque numa linha aberta fecha-a; um toque logo a seguir a deslizar não abre a folha
+  li.addEventListener('click', (ev) => {
+    if (ev.target.closest('.swipe-del')) return; // o botão "Apagar" tem de receber o toque
+    if (li.dataset.swiped || openSwipe === li) { ev.stopPropagation(); ev.preventDefault(); if (!li.dataset.swiped) closeSwipe(li); }
+  }, true);
+  return li;
+}
+
+// ---------- avisos (com Desfazer) ----------
+let toastTimer = null;
+function hideToast() {
+  const t = $('#toast');
+  t.classList.remove('show'); t.hidden = true; document.body.classList.remove('toast-on');
+  try { if (t.matches(':popover-open')) t.hidePopover(); } catch { /* sem popover */ }
+}
+/**
+ * Enquanto uma folha (dialog modal) está aberta, o browser bloqueia toques em tudo o que está fora dela,
+ * incluindo o aviso. Por isso o aviso vive dentro da folha de cima; quando ela fecha, volta para a de baixo.
+ */
+function placeToast() {
+  const t = $('#toast');
+  const open = [...document.querySelectorAll('dialog[open]')];
+  const host = document.activeElement?.closest?.('dialog[open]') ?? open[open.length - 1] ?? document.body;
+  if (t.parentElement === host) return;
+  const showing = !t.hidden;
+  host.append(t); // mudar de sítio fecha o popover
+  try { if (showing && t.showPopover && !t.matches(':popover-open')) t.showPopover(); } catch { /* sem popover */ }
+}
+document.addEventListener('close', (ev) => { if (ev.target instanceof HTMLDialogElement) placeToast(); }, true);
+
+/** Aviso curto na parte de baixo. Com `undo`, mostra "Desfazer" durante 5 segundos. */
+export function toast(msg, undo = null) {
+  const t = $('#toast');
+  placeToast();
+  fill(t, el('span', {}, msg), undo ? el('button', { type: 'button',
+    onclick: async () => { hideToast(); await undo(); } }, 'Desfazer') : null);
+  t.hidden = false; document.body.classList.add('toast-on');
+  // por cima de qualquer folha aberta (camada superior do browser), quando o telemóvel o suporta
+  try { if (t.showPopover) { if (t.matches(':popover-open')) t.hidePopover(); t.showPopover(); } } catch { /* sem popover */ }
+  requestAnimationFrame(() => t.classList.add('show'));
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(hideToast, undo ? 5000 : 2200);
+}
+/** Apaga logo e oferece "Desfazer", que volta a inserir a linha tal como estava (mesmo id). */
+export async function deleteWithUndo(table, row, msg, reload) {
+  const copy = { ...row };
+  const { error } = await sb.from(table).delete().eq('id', row.id);
+  if (error) { alert(`Não foi possível apagar: ${error.message}`); return; }
+  await reload();
+  toast(msg, async () => {
+    const { error: e2 } = await sb.from(table).insert(copy);
+    if (e2) alert(`Não foi possível repor: ${e2.message}`);
+    await reload();
+  });
+}
