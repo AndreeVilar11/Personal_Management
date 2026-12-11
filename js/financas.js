@@ -131,7 +131,7 @@ function renderSummary() {
       const debtor = state.members.find((x) => x.user_id !== m.user_id);
       const full = paid.filter((e) => e.split === 'full');
       return [
-        row(label, sum(paid.filter((e) => e.split !== 'full')), 'Despesas a meias'),
+        row(label, sum(paid.filter((e) => e.split !== 'full')), 'Despesas divididas'),
         full.length ? row(label, sum(full), debtor?.user_id === state.user.id
           ? 'Deves tudo (conta inteira no saldo)' : `${debtor?.name ?? 'O outro'} deve tudo (conta inteira no saldo)`) : null,
       ];

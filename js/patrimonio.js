@@ -53,8 +53,8 @@ function lineChartSvg(points) {
   return `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="Evolução do património">
     <path d="${path}" fill="none" stroke="var(--pos)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
     <circle cx="${x(last)}" cy="${y(vals[last])}" r="3.5" fill="var(--pos)"/>
-    <text x="${x(0)}" y="${H - 3}" font-size="11" fill="var(--muted)">${monthShort(points[0].month)}</text>
-    <text x="${x(last)}" y="${H - 3}" font-size="11" fill="var(--muted)" text-anchor="end">${monthShort(points[last].month)}</text>
+    <text x="${x(0)}" y="${H - 3}" font-size="12.5" fill="var(--muted)">${monthShort(points[0].month)}</text>
+    <text x="${x(last)}" y="${H - 3}" font-size="12.5" fill="var(--muted)" text-anchor="end">${monthShort(points[last].month)}</text>
   </svg>`;
 }
 
@@ -75,10 +75,10 @@ function changeBarsSvg(rows) {
     const c = Math.max(r.contribution, 0) / maxAbs * hUp;
     if (c > 0) { top -= c; out += `<rect x="${cx - bw / 2}" y="${top}" width="${bw}" height="${c}" fill="var(--accent)" rx="2"/>`; }
     const v = Math.max(r.valuation, 0) / maxAbs * hUp;
-    if (v > 0) { top -= v; out += `<rect x="${cx - bw / 2}" y="${top}" width="${bw}" height="${v}" fill="var(--warn)" rx="2"/>`; }
+    if (v > 0) { top -= v; out += `<rect x="${cx - bw / 2}" y="${top}" width="${bw}" height="${v}" fill="var(--pos)" rx="2"/>`; }
     const n = -Math.min(r.valuation, 0) / maxAbs * hDown;
     if (n > 0) out += `<rect x="${cx - bw / 2}" y="${base}" width="${bw}" height="${n}" fill="var(--neg)" rx="2"/>`;
-    out += `<text x="${cx}" y="${H - 3}" font-size="10" fill="var(--muted)" text-anchor="middle">${monthShort(r.month)}</text>`;
+    out += `<text x="${cx}" y="${H - 3}" font-size="12.5" fill="var(--muted)" text-anchor="middle">${monthShort(r.month)}</text>`;
   });
   return out + '</svg>';
 }
@@ -123,7 +123,7 @@ export function goalRow(g, { compact = false } = {}) {
     el('div', { class: 'item-main' },
       el('div', { class: 'b-top' }, el('span', { class: 'b-name' }, g.name),
         el('span', { class: 'b-amt' }, fmt0(cur), el('small', {}, ` de ${fmt0(target)} · ${Math.round(ratio * 100)}%`))),
-      budgetBar(Math.min(ratio, 1), null, st),
+      budgetBar(Math.min(ratio, 1), null, `${st} goal`),
       el('div', { class: `b-note ${warn ? 'warn-text' : ''}` }, notes.join(' · ').replace(' · Ao', '. Ao').replace(' · Nos', '. Nos'))));
 }
 
@@ -156,7 +156,7 @@ export function renderWealth() {
         el('span', { class: 'muted-inline' }, ` · reforço ${fmt0(contrib)} · valorização ${valuation >= 0 ? '+' : '−'}${fmt0(Math.abs(valuation))}`)) : null,
       priv > 0 ? el('p', { class: 'b-sub' }, `+ as tuas contas privadas: ${fmt0(priv)} (só tu vês)`) : null,
       shown.length > 1 ? lineBox : null,
-      rows.length ? el('div', { class: 'legend' }, el('span', { class: 'lg acc' }, 'Reforço'), el('span', { class: 'lg warn' }, 'Valorização'), el('span', { class: 'lg neg' }, 'Desvalorização')) : null,
+      rows.length ? el('div', { class: 'legend' }, el('span', { class: 'lg acc' }, 'Reforço'), el('span', { class: 'lg pos' }, 'Valorização'), el('span', { class: 'lg neg' }, 'Desvalorização')) : null,
       rows.length ? barBox : null,
       missing.length ? el('button', { class: 'banner', type: 'button', onclick: () => openBalances() },
         el('span', {}, missing.length === 1 ? `1 saldo por atualizar em ${monthShort(monthStart())}` : `${missing.length} saldos por atualizar em ${monthShort(monthStart())}`),
@@ -314,7 +314,7 @@ function drawAllocs() {
   const editable = state.assets.filter(canEditAsset);
   const othersCount = state.allocs.filter((a) => state.editingGoal && a.goal_id === state.editingGoal.id
     && !editable.some((x) => x.id === a.asset_id)).length;
-  $('#goal-alloc-hint').textContent = 'Escolhe que parte de cada conta conta para este objetivo.'
+  $('#goal-alloc-hint').textContent = 'Escolhe quanto de cada conta é para este objetivo.'
     + (othersCount ? ` Inclui também ${othersCount === 1 ? '1 conta' : `${othersCount} contas`} de ${other()?.name ?? 'outro'}.` : '');
   fill($('#goal-allocs'), ...(editable.length ? editable.map((x) => {
     const d = allocDraft.get(x.id);
@@ -329,14 +329,16 @@ function drawAllocs() {
     });
     return el('div', { class: 'alloc-row' },
       el('div', { class: 'bal-name' }, x.name, el('small', {}, s ? `${fmt0(s.value)} · ${KINDS[x.kind]}` : KINDS[x.kind])),
-      el('div', { class: 'chips' }, ...[['none', 'Nada'], ['all', 'Tudo'], ['amount', 'Valor'], ['percent', '%']].map(([v, label]) =>
-        el('button', { type: 'button', class: 'chip', 'aria-pressed': String(mode === v), onclick: () => {
+      el('div', { class: 'seg pick' }, ...[['none', 'Nada'], ['all', 'Tudo'], ['amount', 'Valor'], ['percent', '%']].map(([v, label]) =>
+        el('button', { type: 'button', 'aria-pressed': String(mode === v), onclick: () => {
           allocDraft.set(x.id, v === 'none' ? null : { mode: v, amount: v === 'amount' ? (d?.amount ?? null) : null, percent: v === 'percent' ? (d?.percent ?? null) : null });
           drawAllocs();
         } }, label))),
       (mode === 'amount' || mode === 'percent') ? input : null);
   }) : [el('p', { class: 'group-empty' }, 'Adiciona primeiro as tuas contas no Património.')]));
 }
+/** Valor do objetivo no campo como se lê no resto da app: "40 000" (ou "40 000,50"). */
+const fmtTarget = (v) => new Intl.NumberFormat('pt-PT', { maximumFractionDigits: 2, useGrouping: 'always' }).format(Number(v)).replace(/\u202f|\u00a0/g, ' ');
 export function openGoal(g = null) {
   state.editingGoal = g;
   goalForm.reset();
@@ -344,7 +346,7 @@ export function openGoal(g = null) {
   $('#goal-title').textContent = g ? 'Editar objetivo' : 'Novo objetivo';
   $('#goal-delete').hidden = !g;
   goalForm.elements.name.value = g?.name ?? '';
-  goalForm.elements.target.value = g ? amountToInput(g.target) : '';
+  goalForm.elements.target.value = g ? fmtTarget(g.target) : '';
   goalForm.elements.target_date.value = g?.target_date ? g.target_date.slice(0, 7) : '';
   allocDraft = new Map();
   if (g) for (const a of state.allocs.filter((x) => x.goal_id === g.id)) allocDraft.set(a.asset_id, { mode: a.mode, amount: a.amount, percent: a.percent });

@@ -105,8 +105,7 @@ export function renderBudget() {
     el('li', (isArchived() || id == null) ? { class: 'readonly' } : { onclick: () => openBudget(null, id) },
       el('div', { class: 'item-main' },
         el('div', { class: 'item-desc' }, id == null ? 'Por classificar' : catName(id) ?? '?'),
-        el('div', { class: 'item-meta' }, id == null ? 'Classifica estas despesas em Movimentos'
-          : 'Sem limite')),
+        id == null ? el('div', { class: 'item-meta' }, 'Classifica estas despesas em Movimentos') : null),
       el('div', { class: 'item-amount' }, fmt(v)))));
 }
 

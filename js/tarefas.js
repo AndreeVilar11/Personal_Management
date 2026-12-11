@@ -100,11 +100,14 @@ export function taskRow(t, { compact = false } = {}) {
   const check = el('button', { class: `check${done ? ' on' : ''}`, type: 'button',
     'aria-label': done ? `Reabrir ${t.title}` : `Marcar ${t.title} como feita`,
     onclick: (ev) => { ev.stopPropagation(); toggleTask(t); } });
-  const meta = [];
-  if (!done) meta.push(el('span', { class: overdue ? 'neg-text' : '' }, dueLabel(t.due_on)));
-  else meta.push(el('span', {}, `Feita por ${t.done_by === state.user?.id ? 'ti' : nameOf(t.done_by)}`));
-  meta.push(` · ${whoLabel(t)}`);
-  if (t.repeat) meta.push(` · ↻ ${REPEAT[t.repeat]}`);
+  const parts = [];
+  // "Hoje" e "Sem data" já são o título da secção (e do cartão do Início): não repetir na linha
+  const due = dueLabel(t.due_on);
+  if (!done && due !== 'Hoje' && due !== 'Sem data') parts.push(el('span', { class: overdue ? 'neg-text' : '' }, due));
+  if (done) parts.push(el('span', {}, `Feita por ${t.done_by === state.user?.id ? 'ti' : nameOf(t.done_by)}`));
+  parts.push(whoLabel(t));
+  if (t.repeat) parts.push(`↻ ${REPEAT[t.repeat]}`);
+  const meta = parts.flatMap((p, i) => (i ? [' · ', p] : [p]));
   const li = el('li', { class: `shop-row task-row${done ? ' done' : ''}`, onclick: () => compact ? setModule('tasks') : openTask(t) },
     check,
     el('div', { class: 'item-main' },
@@ -190,7 +193,6 @@ export function openTask(t = null) {
   $('#task-sheet').showModal();
   if (!t) taskForm.elements.title.focus();
 }
-$('#task-fab').addEventListener('click', () => openTask());
 
 taskForm.addEventListener('submit', async (ev) => {
   ev.preventDefault();
@@ -233,7 +235,7 @@ quickInput.addEventListener('input', quickPreview);
 $('#quick-task').addEventListener('submit', async (ev) => {
   ev.preventDefault();
   const v = quickInput.value.trim();
-  if (!v) return;
+  if (!v) { openTask(); return; } // + com o campo vazio: folha completa (pessoa, data, repetir, nota)
   const p = parseTask(v, state.members, state.user.id, new Date());
   if (!p.title) return;
   const row = { title: p.title, assignee: p.assignee === 'both' ? null : p.assignee, due_on: p.due_on };

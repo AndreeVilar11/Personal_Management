@@ -10,11 +10,19 @@ import { openAsset } from './patrimonio.js';
 // o "€" fica colado ao valor: o campo cresce com o que se escreve
 function fitAmount() {
   const i = expForm.elements.amount;
-  i.style.width = `${Math.max((i.value || i.placeholder).length, 3) * 0.62 + 0.2}em`;
+  // mede o texto com um espelho invisível com a mesma letra do campo, para o "€" ficar logo a seguir ao número
+  const cs = getComputedStyle(i);
+  const m = (fitAmount.m ??= Object.assign(document.createElement('span'), { ariaHidden: 'true' }));
+  Object.assign(m.style, { position: 'absolute', visibility: 'hidden', whiteSpace: 'pre', left: '-9999px', top: '0',
+    fontFamily: cs.fontFamily, fontSize: cs.fontSize, fontWeight: cs.fontWeight, letterSpacing: cs.letterSpacing,
+    fontVariantNumeric: cs.fontVariantNumeric });
+  m.textContent = i.value || i.placeholder || '0';
+  if (!m.isConnected) document.body.append(m);
+  i.style.width = `${Math.ceil(m.getBoundingClientRect().width) + 2}px`;
 }
 
 // ---------- sugestões ao escrever a descrição da despesa ----------
-const kindLabel = (e) => e.personal ? 'pessoal' : e.joint ? 'conjunta' : e.split === 'full' ? 'deve tudo' : 'a meias';
+const kindLabel = (e) => e.personal ? 'pessoal' : e.joint ? 'conjunta' : e.split === 'full' ? 'deve tudo' : 'dividido';
 function drawSuggestions() {
   const box = $('#expense-sugg');
   const q = normDesc(expForm.elements.description.value);
@@ -136,7 +144,7 @@ function setKind(kind) {
   updateSplit();
   updateRepeatRow();
 }
-// Uma só fila: A meias · Deve tudo · Conjunta · Pessoal
+// Uma só fila: Dividido · Deve tudo · Conjunta · Pessoal
 expForm.querySelectorAll('[data-kind]').forEach((b) => b.addEventListener('click', () => {
   if (b.dataset.split) expForm.dataset.split = b.dataset.split;
   setKind(b.dataset.kind);
