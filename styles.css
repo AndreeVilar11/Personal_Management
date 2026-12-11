@@ -757,3 +757,9 @@ small { font-size: .88rem; }
 .tile .big { margin-top: 2px; }
 /* B1 — tarefas: campo + botão, como nas Compras */
 .quick-task.shop-add input { flex: 1; width: auto; min-width: 0; }
+/* v24 — aviso de versão nova (fica até a pessoa tocar em Atualizar) */
+.update-bar { position: sticky; top: 0; z-index: 41; display: flex; align-items: center; justify-content: center; gap: 12px;
+  background: #2f6fd1; color: #fff; font-size: .88rem; padding: calc(env(safe-area-inset-top, 0px) + 6px) 16px 6px; }
+.update-bar button { min-height: 36px; padding: 0 14px; border-radius: 99px; border: 0; background: #fff; color: #111;
+  font: inherit; font-weight: 600; cursor: pointer; }
+.update-bar button:disabled { opacity: .6; }

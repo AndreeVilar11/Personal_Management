@@ -1,29 +1,42 @@
 // Guarda a "casca" da app para abrir rápido; os dados vêm sempre do Supabase.
-const CACHE = 'personal-management-v42';
+const CACHE = 'personal-management-v43';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'config.js', 'manifest.webmanifest', 'icon.svg',
+  'js/supabase-lib.js',
   ...['base', 'dados', 'aspeto', 'navegacao', 'financas', 'despesas', 'orcamento', 'compras', 'patrimonio', 'tarefas',
     'inicio', 'notificacoes'].map((m) => `js/${m}.js`)];
 
+// Instalar: guarda a versão nova inteira. Se já houver uma versão a correr, a nova fica à espera
+// até a pessoa tocar em "Atualizar" (a app mostra o aviso). Na primeira instalação entra logo.
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)));
-  self.skipWaiting();
+  e.waitUntil((async () => {
+    const c = await caches.open(CACHE);
+    await c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })));
+    if (!self.registration.active) self.skipWaiting();
+  })());
 });
+self.addEventListener('message', (e) => { if (e.data === 'skipWaiting') self.skipWaiting(); });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))));
   self.clients.claim();
 });
-// Rede primeiro (para receber atualizações), cache se estiver offline.
+
+// Ficheiros da app: primeiro os guardados (abre instantâneo, mesmo sem rede); só vai à rede se faltar algum.
+// Os dados (Supabase) são de outro endereço e não passam por aqui.
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
-  e.respondWith(
-    fetch(e.request, { cache: 'no-cache' })
-      .then((r) => { const copy = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); return r; })
-      .catch(() => caches.match(e.request))
-  );
+  if (/\/(rest|auth|functions|realtime|storage)\/v1\//.test(url.pathname)) return; // dados nunca vêm da cache
+  e.respondWith((async () => {
+    const c = await caches.open(CACHE);
+    const hit = await c.match(e.request, { ignoreSearch: true })
+      ?? (e.request.mode === 'navigate' ? await c.match('index.html') : undefined);
+    if (hit) return hit;
+    const r = await fetch(e.request);
+    if (r.ok) c.put(e.request, r.clone());
+    return r;
+  })());
 });
 
-// Notificações (tarefas). O iPhone exige que cada envio mostre uma notificação.
 self.addEventListener('push', (e) => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch { d = { body: e.data ? e.data.text() : '' }; }

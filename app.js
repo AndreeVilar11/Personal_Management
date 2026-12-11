@@ -22,5 +22,29 @@ import './js/inicio.js';
 import './js/notificacoes.js';
 
 // ---------- arranque ----------
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+// A app abre com os ficheiros guardados no telemóvel. Quando há uma versão nova no GitHub,
+// o telemóvel descarrega-a em segundo plano e aparece o aviso "Atualizar".
+if ('serviceWorker' in navigator) {
+  const bar = document.getElementById('update-bar');
+  let reloading = false;
+  const offer = (worker) => {
+    bar.hidden = false;
+    document.getElementById('update-btn').onclick = () => { bar.querySelector('button').disabled = true; worker.postMessage('skipWaiting'); };
+  };
+  navigator.serviceWorker.register('sw.js').then((reg) => {
+    if (!reg) return; // service worker indisponível (ex.: navegação privada)
+    if (reg.waiting && navigator.serviceWorker.controller) offer(reg.waiting);
+    reg.addEventListener('updatefound', () => {
+      const w = reg.installing;
+      w?.addEventListener('statechange', () => {
+        if (w.state === 'installed' && navigator.serviceWorker.controller) offer(w);
+      });
+    });
+    // procurar versão nova ao abrir e sempre que se volta à app
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+  }).catch(() => {});
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!reloading && !bar.hidden) { reloading = true; location.reload(); }
+  });
+}
 init();

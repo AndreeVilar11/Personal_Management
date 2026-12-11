@@ -296,3 +296,58 @@ Para atualizar:
 1. **Supabase:** corre `supabase/migracao-014-copia-seguranca.sql` no SQL Editor.
 2. **GitHub:** substitui `app.js`, `sw.js` e `README.md` e envia a pasta `js/` inteira. A pasta `testes/` é opcional. Sem a pasta `js/`, a app não abre.
 3. **Apps Script:** ver `apps-script/LEIA-ME.md`.
+
+### Versão 22.1 — correção dos filtros das Tarefas
+- Ao tocar em «Minhas» ou «Todas» nas Tarefas, os dois botões ficavam marcados. Os botões de filtro das Despesas estavam a reagir também aos toques nos das Tarefas. Agora cada filtro só mexe no seu ecrã.
+
+Para atualizar, substitui `js/financas.js` e `sw.js` no GitHub.
+
+## Versão 23 — coerência e usabilidade
+- **Tarefas:** o campo de nova tarefa tem um **+** ao lado, como nas Compras. Com texto escrito, o + guarda a tarefa. Com o campo vazio, abre a folha completa (pessoa, data, repetir, nota). O + flutuante das Tarefas sai.
+- **Palavras:** «Dividido» em todo o lado (despesas e fixas) e «Minhas» nos dois filtros.
+- **Cores:**
+  - as barras do orçamento e dos objetivos têm cor também no modo escuro;
+  - os objetivos usam o roxo do módulo;
+  - a valorização no gráfico do Património passa a verde;
+  - o âmbar fica só para avisos.
+- **Menos repetição:**
+  - nas Tarefas, as linhas já não dizem «Hoje» na secção Hoje nem «Sem data» na secção Sem data;
+  - no Resumo, as categorias do grupo «Sem limite» já não repetem «Sem limite».
+- **Folha do objetivo:**
+  - o valor aparece como «40 000»;
+  - Nada / Tudo / Valor / % passam a segmento, como «Dividido / Deve tudo»;
+  - o texto de ajuda foi corrigido.
+- **Nova despesa:**
+  - o «€» fica logo a seguir ao valor;
+  - «Repetir todos os meses» passa a ser um interruptor;
+  - «Mais opções» tem uma seta como o resto da app.
+- **Letra:** toda a app usa os 6 tamanhos e 3 pesos da escala.
+- **Toques:** «+ Novo objetivo», «Atualizar saldos», «Limpar comprados», «Sair» e as listas de compras no Início respondem numa zona de 44 px.
+- **Início:** no cartão Orçamento, o valor fica alinhado com o do cartão Compras.
+
+Para atualizar, substitui `index.html`, `styles.css`, `sw.js` e, dentro da pasta `js/`, `despesas.js`, `financas.js`, `orcamento.js`, `patrimonio.js` e `tarefas.js`.
+
+## Versão 24 — performance
+Medido com 3 anos de dados (5 500 despesas) e 80 ms de atraso por pedido, como num telemóvel em 4G:
+
+| | Antes | Agora |
+|---|---|---|
+| Abrir a app até ver o Início | 750 ms | cerca de 100 ms (com os últimos dados guardados) |
+| Pedidos ao guardar uma despesa | 25, e mais cerca de 25 com o eco do tempo real | 14, sem eco |
+| Pedidos ao mudar de mês | 24 | 3 |
+| Tempo na base de dados por recarga | cerca de 90 ms | cerca de 19 ms |
+
+- **Recarregar só o que mudou.** Guardar uma despesa recarrega as Finanças, mudar de mês traz só as despesas desse mês, e os avisos de tempo real recarregam só o módulo que mudou. O aviso que chega por causa de uma alteração feita no próprio telemóvel é ignorado.
+- **Arranque em paralelo.** Os pedidos ao abrir a app já não esperam uns pelos outros.
+- **Biblioteca do Supabase dentro da app** (`js/supabase-lib.js`, versão 2.120.0). Deixa de vir do esm.sh a cada arranque, por isso a app abre mesmo que esse site esteja em baixo.
+- **Abre instantâneo.**
+  - A app mostra logo os últimos dados guardados no telemóvel e atualiza-os em segundo plano. Ao sair da conta, esses dados são apagados.
+  - Os ficheiros da app vêm do telemóvel. Quando há uma versão nova no GitHub, aparece uma barra azul «Há uma versão nova da app · Atualizar».
+- **Base de dados (migração 015).** As regras de acesso passam a verificar «és membro?» uma vez por consulta, e não uma vez por linha. As regras ficam iguais.
+- **Correção:** «Sair» ficava parado em browsers sem service worker, como na navegação privada.
+
+Para atualizar:
+1. **Supabase:** corre `supabase/migracao-015-performance.sql` no SQL Editor.
+2. **GitHub, primeiro a pasta `js`:** entra na pasta `js` e envia, num só envio, os 11 ficheiros da pasta `js` do zip. Um deles é novo: `supabase-lib.js`.
+3. **GitHub, depois a raiz:** envia `app.js`, `index.html`, `styles.css`, `sw.js` e `README.md`. O `config.js` e o `manifest.webmanifest` são teus e ficam como estão.
+4. Abre a app. Deve aparecer a barra azul «Atualizar». Toca nela e a app passa para a versão 24.
