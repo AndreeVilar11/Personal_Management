@@ -29,7 +29,7 @@ function goFinance({ tab = 'expenses' } = {}) {
   const now = new Date(); state.month = new Date(now.getFullYear(), now.getMonth(), 1);
   state.tab = tab;
   state.module = 'finance'; lsSet('module', 'finance');
-  return refresh();
+  return refresh('finance');
 }
 
 const MODULE_ICON = {

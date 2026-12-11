@@ -1,8 +1,40 @@
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { createClient } from './supabase-lib.js';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from '../config.js';
+
+// Linhas que este telemóvel acabou de escrever. O Supabase avisa todos os telemóveis de cada
+// alteração, incluindo quem a fez; estes ids servem para não recarregar por causa do próprio eco.
+const ownWrites = new Map(); // id → quando
+const OWN_ECHO_MS = 15000;
+function rememberIds(x) {
+  if (!x) return;
+  if (Array.isArray(x)) { x.forEach(rememberIds); return; }
+  if (typeof x === 'object' && x.id) ownWrites.set(String(x.id), Date.now());
+}
+async function trackedFetch(input, init = {}) {
+  const res = await fetch(input, init);
+  const method = (init.method || 'GET').toUpperCase();
+  const url = String(input?.url ?? input);
+  if (method !== 'GET' && url.includes('/rest/v1/') && !url.includes('/rest/v1/rpc/')) {
+    try {
+      for (const m of url.matchAll(/[?&]id=(?:eq\.|in\.\()([^&]+)/g)) {
+        decodeURIComponent(m[1]).replace(/\)$/, '').split(',').forEach((id) => ownWrites.set(id.replace(/"/g, ''), Date.now()));
+      }
+      if (typeof init.body === 'string') rememberIds(JSON.parse(init.body));
+      if (res.ok && res.status !== 204) rememberIds(await res.clone().json());
+    } catch { /* corpo sem JSON: nada a registar */ }
+  }
+  return res;
+}
+/** true se o aviso de tempo real é só o eco de uma alteração feita neste telemóvel. */
+export function isOwnEcho(payload) {
+  const id = payload?.new?.id ?? payload?.old?.id;
+  const at = id && ownWrites.get(String(id));
+  return !!at && Date.now() - at < OWN_ECHO_MS;
+}
 
 export const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: { persistSession: true, autoRefreshToken: true },
+  global: { fetch: trackedFetch },
 });
 
 // ---------- utilitários ----------

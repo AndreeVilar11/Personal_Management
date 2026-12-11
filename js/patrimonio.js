@@ -117,7 +117,7 @@ export function goalRow(g, { compact = false } = {}) {
   }
   const st = remaining <= 0 ? 'ok' : warn ? 'warn' : 'ok';
   const attrs = compact
-    ? { onclick: async () => { state.module = 'finance'; lsSet('module', 'finance'); state.tab = 'wealth'; await refresh(); } }
+    ? { onclick: async () => { state.module = 'finance'; lsSet('module', 'finance'); state.tab = 'wealth'; await refresh('wealth'); } }
     : { onclick: () => openGoal(g) };
   return el(compact ? 'li' : 'div', { class: compact ? '' : 'goal-card', ...attrs },
     el('div', { class: 'item-main' },

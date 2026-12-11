@@ -22,8 +22,9 @@ function b64ToBytes(b64) {
   return Uint8Array.from(s, (c) => c.charCodeAt(0));
 }
 async function currentSub() {
-  const reg = await navigator.serviceWorker.ready;
-  return reg.pushManager.getSubscription();
+  // sem service worker ativo (ex.: navegação privada), "ready" nunca chega: desistir ao fim de 3 s
+  const reg = await Promise.race([navigator.serviceWorker.ready, new Promise((r) => setTimeout(() => r(null), 3000))]);
+  return reg ? reg.pushManager.getSubscription() : null;
 }
 async function saveSub(sub) {
   const j = sub.toJSON();

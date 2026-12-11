@@ -1,5 +1,5 @@
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from '../config.js';
-import { $, groupOpen, isDefaultGroup, isoDate, sb, state, toast } from './base.js';
+import { $, groupOpen, isDefaultGroup, isOwnEcho, isoDate, sb, state, toast } from './base.js';
 import { isMine, render } from './financas.js';
 import { loadShopping } from './compras.js';
 import { loadWealth } from './patrimonio.js';
@@ -22,7 +22,19 @@ async function onSession(session) {
   $('#app').hidden = !state.user;
   if (!state.user) return;
 
-  const { data: members, error } = await sb.from('members').select('user_id,name').order('name');
+  // 1) Mostrar já os últimos dados guardados neste telemóvel (se houver); a rede atualiza a seguir.
+  if (restoreSnapshot()) render();
+
+  // 2) Tudo em paralelo: membros, lançar as fixas do mês e os dados de cada módulo.
+  //    Só as despesas esperam pelas fixas (para as deste mês já aparecerem).
+  // .then(...) torna-o numa promessa normal: o pedido do Supabase corre de novo a cada await, assim só corre uma vez
+  const membersP = sb.from('members').select('user_id,name').order('name').then((r) => r);
+  const fixedP = sb.rpc('post_recurring_expenses').then((r) => r); // lança as fixas do mês, se faltarem
+  // os nomes têm de estar prontos antes de desenhar (o ecrã mostra quem pagou)
+  const namesP = membersP.then(({ data }) => { if (data?.length) state.members = data; });
+  const dataP = refresh('all', { after: fixedP, ready: namesP });
+
+  const { data: members, error } = await membersP;
   if (error) {
     console.error('members:', error);
     alert(`Erro a ler os membros: ${error.code ?? ''} ${error.message}`);
@@ -35,11 +47,46 @@ async function onSession(session) {
     return;
   }
   state.members = members;
-  await sb.rpc('post_recurring_expenses'); // lança as fixas do mês, se faltarem
-  await refresh();
+  await dataP;
   subscribe();
   refreshPushState();
   updateOnline();
+}
+
+// ---------- últimos dados guardados no telemóvel (para abrir instantâneo) ----------
+// Só se guarda a vista com que a app abre: grupo Casa, mês corrente. Ao sair da conta, apaga-se.
+const SNAP_V = 1;
+const SNAP_KEYS = ['members', 'groups', 'expenses', 'settlements', 'recurring', 'categories', 'uncategorized',
+  'allBalances', 'balances', 'budgets', 'prevTotal', 'prevSameDay', 'home', 'lists', 'items', 'frequent', 'tasks',
+  'assets', 'snaps', 'series', 'goals', 'allocs', 'progress', 'history'];
+const snapKey = () => `snap:${state.user?.id}`;
+const thisMonth = () => { const d = new Date(); return isoDate(new Date(d.getFullYear(), d.getMonth(), 1)); };
+let snapTimer;
+function saveSnapshot() {
+  clearTimeout(snapTimer);
+  snapTimer = setTimeout(() => {
+    if (!state.user || !isDefaultGroup() || isoDate(state.month) !== thisMonth()) return;
+    const data = Object.fromEntries(SNAP_KEYS.map((k) => [k, state[k]]));
+    data.usage = [...state.usage]; data.suggest = [...state.suggest];
+    data.expenses = state.expenses.filter((e) => !e._pending);
+    try { localStorage.setItem(snapKey(), JSON.stringify({ v: SNAP_V, month: thisMonth(), groupId: state.groupId, data })); }
+    catch { /* sem espaço: abre como antes, só com a rede */ }
+  }, 800);
+}
+function restoreSnapshot() {
+  let snap;
+  try { snap = JSON.parse(localStorage.getItem(snapKey()) || 'null'); } catch { return false; }
+  if (!snap || snap.v !== SNAP_V || snap.month !== thisMonth()) return false;
+  const { data } = snap;
+  SNAP_KEYS.forEach((k) => { if (k in data) state[k] = data[k]; });
+  state.usage = new Map(data.usage ?? []); state.suggest = new Map(data.suggest ?? []);
+  if (!state.groupId || !state.groups.some((g) => g.id === state.groupId)) state.groupId = snap.groupId;
+  if (state.groupId !== snap.groupId) return false; // abre noutro grupo: esperar pela rede
+  state.expenses = [...state.expenses, ...pendingFor(state.groupId)];
+  return true;
+}
+export function forgetSnapshots() {
+  try { Object.keys(localStorage).filter((k) => k.startsWith('snap:')).forEach((k) => localStorage.removeItem(k)); } catch { /* nada */ }
 }
 
 $('#login-form').addEventListener('submit', async (ev) => {
@@ -72,25 +119,50 @@ $('#login-form').addEventListener('submit', async (ev) => {
 });
 $('#logout').addEventListener('click', async () => {
   await forgetThisPhone(); // este telemóvel deixa de receber as notificações desta pessoa
+  forgetSnapshots(); // e deixa de guardar os dados desta pessoa
   sb.auth.signOut();
 });
 
 // ---------- dados ----------
-export async function refresh() {
+// O que cada recarga traz. Recarregar só o que mudou poupa pedidos (e bateria) nos dois telemóveis.
+//   all      tudo (ao abrir, ao voltar à app)
+//   finance  despesas, acertos, fixas, categorias, orçamento, saldos + cartões do Início
+//   groups   o mesmo que finance e também a lista de grupos (raramente muda)
+//   month    só o que depende do mês visível (mudar de mês)
+//   shopping · tasks · wealth   o módulo respetivo
+let lastFull = 0;
+export async function refresh(scope = 'all', { after = null, ready = null } = {}) {
   if (!navigator.onLine && state.groups.length) { // sem rede: manter o que já está no ecrã
     state.expenses = [...state.expenses.filter((e) => !e._pending), ...pendingFor(state.groupId)];
     render(); return;
   }
-  const shopP = loadShopping();
-  const tasksP = loadTasks();
-  const wealthP = loadWealth();
-  const { data: groups } = await sb.from('groups').select('*').order('created_at');
-  state.groups = groups ?? [];
-  if (!state.groups.some((g) => g.id === state.groupId)) {
-    state.groupId = state.groups.find((g) => g.is_default)?.id ?? null;
+  const all = scope === 'all';
+  if (all) lastFull = Date.now();
+  const jobs = [];
+  if (all || scope === 'shopping') jobs.push(loadShopping());
+  if (all || scope === 'tasks') jobs.push(loadTasks());
+  if (all || scope === 'wealth') jobs.push(loadWealth());
+  if (all || scope === 'finance' || scope === 'groups' || scope === 'month') jobs.push(loadFinance(scope, after));
+  await Promise.all(jobs);
+  if (ready) await ready;
+  render();
+  saveSnapshot();
+  if (all || scope === 'finance' || scope === 'groups') flushQueue();
+}
+
+async function loadFinance(scope, after) {
+  const monthOnly = scope === 'month';
+  // a lista de grupos só se pede ao abrir, quando um grupo muda, ou se ainda não houver
+  if (scope === 'all' || scope === 'groups' || !state.groups.length) {
+    const { data: groups } = await sb.from('groups').select('*').order('created_at');
+    state.groups = groups ?? [];
+    if (!state.groups.some((g) => g.id === state.groupId)) {
+      state.groupId = state.groups.find((g) => g.is_default)?.id ?? null;
+    }
   }
+  if (after) await after; // as fixas do mês já foram lançadas
   const gid = state.groupId;
-  const homeP = loadHome();
+  const homeP = monthOnly ? null : loadHome();
   // Casa: vista por mês. Outros grupos: o período todo.
   let expQ = sb.from('expenses').select('*').eq('group_id', gid);
   let setQ = sb.from('settlements').select('*').eq('group_id', gid);
@@ -100,27 +172,28 @@ export async function refresh() {
     expQ = expQ.gte('spent_on', start).lt('spent_on', end);
     setQ = setQ.gte('settled_on', start).lt('settled_on', end);
   }
-
   let prevQ = Promise.resolve({ data: null });
   if (isDefaultGroup()) {
     const ps = isoDate(new Date(state.month.getFullYear(), state.month.getMonth() - 1, 1));
     prevQ = sb.from('expenses').select('amount,personal,in_budget,spent_on').eq('group_id', gid)
       .gte('spent_on', ps).lt('spent_on', isoDate(state.month));
   }
-  const histP = sb.from('expenses').select('description,category_id,split,joint,personal,paid_by,amount,spent_on')
-    .eq('group_id', gid).order('spent_on', { ascending: false }).limit(400);
-  const [bal, exp, set, rec, cats, use, sug, unc, bud, prev] = await Promise.all([
-    sb.from('group_balances').select('*'),
+  const skip = Promise.resolve(null);
+  const [exp, set, prev, bal, rec, cats, use, sug, unc, bud, hist] = await Promise.all([
     expQ.order('spent_on', { ascending: false }).order('created_at', { ascending: false }),
     setQ,
-    sb.from('recurring_expenses').select('*').order('day_of_month'),
-    sb.from('categories').select('*').order('sort').order('name'),
-    sb.from('category_usage').select('*'),
-    sb.from('category_suggestions').select('*'),
-    sb.from('expenses').select('*').is('category_id', null)
-      .order('spent_on', { ascending: false }).limit(200),
-    sb.from('budgets').select('*').eq('group_id', gid),
     prevQ,
+    // o resto não depende do mês: ao mudar de mês fica como está
+    monthOnly ? skip : sb.from('group_balances').select('*'),
+    monthOnly ? skip : sb.from('recurring_expenses').select('*').order('day_of_month'),
+    monthOnly ? skip : sb.from('categories').select('*').order('sort').order('name'),
+    monthOnly ? skip : sb.from('category_usage').select('*'),
+    monthOnly ? skip : sb.from('category_suggestions').select('*'),
+    monthOnly ? skip : sb.from('expenses').select('*').is('category_id', null)
+      .order('spent_on', { ascending: false }).limit(200),
+    monthOnly ? skip : sb.from('budgets').select('*').eq('group_id', gid),
+    monthOnly ? skip : sb.from('expenses').select('description,category_id,split,joint,personal,paid_by,amount,spent_on')
+      .eq('group_id', gid).order('spent_on', { ascending: false }).limit(400),
   ]);
   const prevCounted = prev.data ? prev.data.filter((e) => !e.personal || e.in_budget) : null;
   state.prevTotal = prevCounted ? prevCounted.reduce((s, e) => s + Number(e.amount), 0) : null;
@@ -128,47 +201,46 @@ export async function refresh() {
   const today = new Date().getDate();
   state.prevSameDay = prevCounted ? prevCounted
     .filter((e) => Number(e.spent_on.slice(8, 10)) <= today).reduce((s, e) => s + Number(e.amount), 0) : null;
-  state.budgets = bud.data ?? [];
-  await shopP;
-  await tasksP;
-  await wealthP;
-  await homeP;
-  state.categories = cats.data ?? [];
-  state.usage = new Map((use.data ?? []).map((u) => [u.category_id, u.n]));
-  state.suggest = new Map((sug.data ?? []).map((s) => [s.key, s.category_id]));
-  state.uncategorized = (unc.data ?? []).filter((e) =>
-    !e.category_id && groupOpen(e.group_id) && (!e.personal || isMine(e)));
-  state.allBalances = bal.data ?? [];
-  state.balances = state.allBalances.filter((b) => b.group_id === gid);
   state.expenses = [...(exp.data ?? []), ...pendingFor(gid).filter((e) => !isDefaultGroup()
     || (e.spent_on >= isoDate(state.month) && e.spent_on < isoDate(new Date(state.month.getFullYear(), state.month.getMonth() + 1, 1))))];
-  state.history = ((await histP).data ?? []).filter((e) => !e.personal || isMine(e));
   state.settlements = set.data ?? [];
-  state.recurring = rec.data ?? [];
-  render();
-  flushQueue();
+  if (!monthOnly) {
+    state.budgets = bud.data ?? [];
+    state.categories = cats.data ?? [];
+    state.usage = new Map((use.data ?? []).map((u) => [u.category_id, u.n]));
+    state.suggest = new Map((sug.data ?? []).map((x) => [x.key, x.category_id]));
+    state.uncategorized = (unc.data ?? []).filter((e) =>
+      !e.category_id && groupOpen(e.group_id) && (!e.personal || isMine(e)));
+    state.allBalances = bal.data ?? [];
+    state.balances = state.allBalances.filter((b) => b.group_id === gid);
+    state.history = (hist.data ?? []).filter((e) => !e.personal || isMine(e));
+    state.recurring = rec.data ?? [];
+    await homeP;
+  }
 }
 
 let channel;
 function subscribe() {
   if (channel) return;
-  let t; let st; let tt;
-  const later = () => { clearTimeout(t); t = setTimeout(refresh, 300); };
-  channel = sb.channel('changes')
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'expenses' }, later)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'settlements' }, later)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'categories' }, later)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'groups' }, later)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'budgets' }, later)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'shopping_items' }, () => { clearTimeout(st); st = setTimeout(async () => { await loadShopping(); render(); }, 250); })
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'shopping_lists' }, later)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'assets' }, later)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'asset_snapshots' }, later)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'goals' }, later)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'goal_allocations' }, later)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, () => { clearTimeout(tt); tt = setTimeout(async () => { await loadTasks(); render(); }, 250); })
-    .subscribe();
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+  const timers = {};
+  // junta avisos seguidos (ex.: vários artigos) numa só recarga do módulo
+  const later = (scope) => (payload) => {
+    if (isOwnEcho(payload)) return; // foi este telemóvel: o ecrã já está atualizado
+    clearTimeout(timers[scope]);
+    timers[scope] = setTimeout(() => refresh(scope), 300);
+  };
+  const on = (table, scope) => channel.on('postgres_changes', { event: '*', schema: 'public', table }, later(scope));
+  channel = sb.channel('changes');
+  ['expenses', 'settlements', 'categories', 'budgets', 'recurring_expenses'].forEach((t) => on(t, 'finance'));
+  on('groups', 'groups');
+  ['shopping_items', 'shopping_lists'].forEach((t) => on(t, 'shopping'));
+  ['assets', 'asset_snapshots', 'goals', 'goal_allocations'].forEach((t) => on(t, 'wealth'));
+  on('tasks', 'tasks');
+  channel.subscribe();
+  // ao voltar à app: recarregar tudo, mas não mais do que uma vez a cada 30 s
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && Date.now() - lastFull > 30000) refresh();
+  });
 }
 
 // ---------- sem rede: despesas guardadas no telemóvel até haver ligação ----------
@@ -197,7 +269,7 @@ async function flushQueue() {
   }
   writeQueue([]);
   if (!error) toast(q.length === 1 ? 'Despesa enviada' : `${q.length} despesas enviadas`);
-  refresh();
+  refresh('finance');
 }
 function updateOnline() {
   $('#offline-bar').hidden = navigator.onLine;

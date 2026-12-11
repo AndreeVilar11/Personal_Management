@@ -10,7 +10,7 @@ function selectGroup(id) {
   state.groupId = id;
   try { localStorage.setItem('groupId', id); } catch { /* sem armazenamento */ }
   closePickers();
-  refresh();
+  refresh('groups'); // inclui criar ou arquivar um grupo: a lista também muda
 }
 
 // ---------- navegação ----------
@@ -103,14 +103,14 @@ $('#unarchive-btn').addEventListener('click', async () => {
   if (!g || !confirm(`Reabrir "${g.name}"?`)) return;
   const { error } = await sb.rpc('unarchive_group', { gid: g.id });
   if (error) { alert(error.message); return; }
-  refresh();
+  refresh('groups');
 });
 document.querySelectorAll('.tab-btn').forEach((b) => b.addEventListener('click', () => { showTab(b.dataset.tab); renderWealth(); }));
 $('#prev-month').addEventListener('click', () => {
-  state.month = new Date(state.month.getFullYear(), state.month.getMonth() - 1, 1); refresh();
+  state.month = new Date(state.month.getFullYear(), state.month.getMonth() - 1, 1); refresh('month');
 });
 $('#next-month').addEventListener('click', () => {
-  state.month = new Date(state.month.getFullYear(), state.month.getMonth() + 1, 1); refresh();
+  state.month = new Date(state.month.getFullYear(), state.month.getMonth() + 1, 1); refresh('month');
 });
 document.querySelectorAll('[data-close]').forEach((b) =>
   b.addEventListener('click', () => b.closest('dialog').close()));

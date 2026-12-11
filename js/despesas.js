@@ -285,7 +285,7 @@ expForm.addEventListener('submit', async (ev) => {
   state.queue = false;
   toast(edited ? 'Despesa atualizada' : lastQueued ? 'Sem ligação · fica no telemóvel e é enviada quando voltar' : 'Despesa guardada');
   clearQueued();
-  refresh();
+  refresh('finance');
 });
 $('#expense-sheet').addEventListener('close', () => {
   if (!$('#expense-sheet').open) setTimeout(() => { if (!$('#expense-sheet').open) state.queue = false; }, 0);
@@ -323,11 +323,11 @@ $('#settle-form').addEventListener('submit', async (ev) => {
   if (error) { $('#settle-error').textContent = 'Não foi possível registar.'; return; }
   $('#settle-sheet').close();
   toast('Acerto registado');
-  refresh();
+  refresh('finance');
 });
 
 export async function deleteSettlement(s) {
-  await deleteWithUndo('settlements', s, `Apagaste o acerto de ${fmt(s.amount)}`, refresh);
+  await deleteWithUndo('settlements', s, `Apagaste o acerto de ${fmt(s.amount)}`, () => refresh('finance'));
 }
 
 // ---------- recorrentes ----------
@@ -373,7 +373,7 @@ recForm.addEventListener('submit', async (ev) => {
   if (error) { $('#recurring-error').textContent = 'Não foi possível guardar.'; return; }
   $('#recurring-sheet').close();
   await sb.rpc('post_recurring_expenses');
-  refresh();
+  refresh('finance');
 });
 
 $('#recurring-delete').addEventListener('click', async () => {
@@ -389,13 +389,13 @@ async function deleteRecurring(r, onError = (msg) => toast(msg)) {
   const { data: posted } = await sb.from('expenses').select('id').eq('recurring_id', r.id);
   const { error } = await sb.from('recurring_expenses').delete().eq('id', r.id);
   if (error) { onError(`Não foi possível apagar. ${error.message}`); return false; }
-  await refresh();
+  await refresh('finance');
   toast(`Apagaste a fixa «${r.description}» · as já lançadas ficam`, async () => {
     const { error: e2 } = await sb.from('recurring_expenses').insert(copy);
     if (e2) { alert(`Não foi possível repor: ${e2.message}`); return; }
     const ids = (posted ?? []).map((x) => x.id);
     if (ids.length) await sb.from('expenses').update({ recurring_id: copy.id }).in('id', ids);
-    await refresh();
+    await refresh('finance');
   });
   return true;
 }

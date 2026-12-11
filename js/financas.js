@@ -182,7 +182,7 @@ function amountNode(e) {
 /** Apagar uma despesa. Se veio de uma fixa, só sai deste mês (a fixa continua nos seguintes). */
 export function deleteExpense(e) {
   const msg = e.recurring_id ? `Apagaste «${e.description}» deste mês · a fixa continua` : `Apagaste «${e.description}»`;
-  return deleteWithUndo('expenses', e, msg, refresh);
+  return deleteWithUndo('expenses', e, msg, () => refresh('finance'));
 }
 function expenseItem(e, { showPayer = true } = {}) {
   const editable = !e._pending && !isArchived() && (!e.personal || isMine(e));

@@ -163,7 +163,7 @@ $('#shop-expense').addEventListener('click', async () => {
   if (casa && state.groupId !== casa.id) { state.groupId = casa.id; lsSet('groupId', casa.id); }
   const now = new Date(); state.month = new Date(now.getFullYear(), now.getMonth(), 1);
   state.tab = 'expenses';
-  await refresh();
+  await refresh('finance');
   openExpense(null, 'split');
   expForm.elements.description.value = l?.name ?? '';
   if (l?.category_id) { expCat.set(l.category_id); setCatTouched(true); $('#cat-hint').textContent = `Categoria da lista ${l.name}`; }

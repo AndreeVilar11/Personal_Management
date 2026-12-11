@@ -166,7 +166,7 @@ budForm.addEventListener('submit', async (ev) => {
     .upsert({ group_id: state.groupId, category_id, amount }, { onConflict: 'group_id,category_id' });
   if (error) { $('#budget-error').textContent = `Não foi possível guardar. ${error.message}`; return; }
   $('#budget-sheet').close();
-  refresh();
+  refresh('finance');
 });
 
 $('#budget-delete').addEventListener('click', async () => {
@@ -174,5 +174,5 @@ $('#budget-delete').addEventListener('click', async () => {
   if (!b || !confirm(`Remover o limite de ${catName(b.category_id)}?`)) return;
   await sb.from('budgets').delete().eq('id', b.id);
   $('#budget-sheet').close();
-  refresh();
+  refresh('finance');
 });
