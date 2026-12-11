@@ -63,7 +63,7 @@ export function render() {
   $('#list-help').hidden = !isArchived();
   // as despesas pessoais só existem no grupo Casa
   // fora da Casa tudo é partilhado: os filtros não acrescentam nada
-  document.querySelector('.filters').hidden = !monthly;
+  document.querySelector('#tab-expenses .filters').hidden = !monthly;
   if (!monthly) state.filter = 'all';
   $('#mine-block').hidden = !monthly;
   showTab(state.tab);
@@ -227,7 +227,7 @@ function renderList() {
   const keep = (e) => f === 'mine' ? (e.personal && isMine(e))
     : f === 'shared' ? (!e.personal || e.in_budget)
     : true; // todas: partilhadas + as minhas pessoais (as do outro só chegam se estiverem no orçamento)
-  document.querySelectorAll('.filters button').forEach((b) =>
+  document.querySelectorAll('[data-filter]').forEach((b) =>
     b.setAttribute('aria-pressed', String(b.dataset.filter === f)));
   const items = [
     ...state.expenses.filter(keep)
@@ -249,7 +249,7 @@ function renderList() {
   $('#empty').textContent = f === 'mine' ? 'Sem despesas pessoais neste período. Carrega em + para registar.'
     : 'Sem despesas neste período. Carrega em + para registar.';
 }
-document.querySelectorAll('.filters button').forEach((b) => b.addEventListener('click', () => {
+document.querySelectorAll('[data-filter]').forEach((b) => b.addEventListener('click', () => {
   state.filter = b.dataset.filter;
   renderList();
 }));
