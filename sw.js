@@ -1,5 +1,5 @@
 // Guarda a "casca" da app para abrir rápido; os dados vêm sempre do Supabase.
-const CACHE = 'personal-management-v44';
+const CACHE = 'personal-management-v45';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'config.js', 'manifest.webmanifest', 'icon.svg',
   'js/supabase-lib.js',
   ...['base', 'dados', 'aspeto', 'navegacao', 'financas', 'despesas', 'orcamento', 'compras', 'patrimonio', 'tarefas',

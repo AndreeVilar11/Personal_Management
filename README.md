@@ -362,3 +362,31 @@ Para atualizar:
 - O exemplo no campo passa a ser «Regar amanhã para a Sónia», e a linha de confirmação diz «toca + para guardar».
 
 Para atualizar: na raiz, envia `index.html`, `styles.css`, `sw.js` e `README.md`. Na pasta `js`, envia `tarefas.js`. Faz os dois envios com uns minutos de intervalo, para o GitHub Pages não falhar. Ao abrir a app, toca em «Atualizar».
+
+## Versão 26 — plano do ano
+Modelo de orçamento escolhido a partir da investigação: planear por ano, acompanhar por mês. Está no documento do projeto, com as fontes.
+
+- **Plano do ano** (Resumo → «Plano de 2027»):
+  - o rendimento líquido da casa por mês, recebido em 12 ou 14 meses, e os extras por ano;
+  - o dinheiro pessoal de cada um por mês;
+  - as férias por ano.
+  - A app reparte os subsídios pelo ano e mostra quanto sobra por mês para poupar: rendimento menos fixas, dia a dia, irregulares e pessoal.
+- **Despesas irregulares:** uma categoria pode ter limite **por ano** em vez de por mês (Carro, Prendas e festas, Saúde…). Aparecem no bloco «Irregulares · 2027» e não estragam o mês em que caem. As férias contam a soma dos grupos de viagem. Há duas categorias novas: **Carro** e **Prendas e festas**.
+- **Limites com histórico:** mudar ou remover um limite vale a partir do mês corrente. Os meses anteriores continuam comparados com os limites que tinham.
+- **Fecho do mês:** na primeira semana de cada mês, o Resumo mostra o mês anterior fechado: quanto sobrou face ao plano, as categorias com e sem limite, as fixas e as que passaram o limite.
+- **Rever limites:** sugestões a partir da média dos últimos meses completos, até 3; o primeiro mês de registos, incompleto, fica de fora.
+  - subir, se passaram o limite na maioria dos meses;
+  - descer, se ficaram mais de 15% abaixo em todos;
+  - criar, para categorias sem limite com gasto regular;
+  - manter, nos outros casos.
+  - Aceitam ou ajustam um a um.
+- **Ritmo em palavras:** «Dentro do ritmo» ou «Acima do ritmo», em vez de «restam 37,42 €».
+- **As tuas pessoais:** com plano, mostra o que já gastaste do teu dinheiro pessoal do mês. Só tu vês.
+- O Início e o resumo de domingo usam só os limites mensais em vigor.
+
+Para atualizar:
+1. **Supabase:** corre `supabase/migracao-016-plano-anual.sql` no SQL Editor.
+2. **GitHub, raiz:** envia `index.html`, `styles.css`, `sw.js` e `README.md`.
+3. **Espera uns 3 minutos**, até a publicação ficar verde em Actions.
+4. **GitHub, pasta `js`:** envia `base.js`, `dados.js`, `financas.js`, `inicio.js` e `orcamento.js`.
+5. Abre a app e toca em «Atualizar».

@@ -91,7 +91,14 @@
     </section>
 
     <section id="tab-budget" class="tab" hidden>
+      <div class="b-card close-card" id="close-card" hidden></div>
       <div class="b-card hero" id="budget-head"></div>
+
+      <section class="block" id="plan-block" hidden>
+        <button class="fold-row" type="button" id="plan-open">
+          <span><b id="plan-title">Plano do ano</b><small id="plan-sum"></small></span><span class="chev">›</span>
+        </button>
+      </section>
 
       <section class="block">
         <header class="block-head">
@@ -103,6 +110,16 @@
           <p class="group-label" id="budget-free-title" hidden>Sem limite</p>
           <ul class="list flat" id="budget-free"></ul>
           <p class="group-empty" id="budget-empty" hidden>Ainda não há gastos neste período.</p>
+        </div>
+      </section>
+
+      <section class="block" id="irregular-block" hidden>
+        <header class="block-head">
+          <h2 id="irregular-title">Irregulares</h2>
+          <p>Limite por ano: não estragam o mês em que caem.</p>
+        </header>
+        <div class="group-card">
+          <ul class="b-list" id="irregular-list"></ul>
         </div>
       </section>
 
@@ -335,6 +352,45 @@
     </form>
   </dialog>
 
+  <!-- FOLHA: PLANO DO ANO -->
+  <dialog id="plan-sheet" class="sheet">
+    <form id="plan-form" method="dialog">
+      <h2 id="plan-sheet-title">Plano do ano</h2>
+      <p class="field-label">Rendimento da casa</p>
+      <label>Líquido por mês (€)<input name="income_monthly" inputmode="decimal" placeholder="0,00" autocomplete="off" /></label>
+      <div class="seg pick" id="plan-payments" role="group" aria-label="Recebem em">
+        <button type="button" data-n="12" aria-pressed="false">12 meses</button>
+        <button type="button" data-n="14" aria-pressed="true">14 meses</button>
+      </div>
+      <label>Extras por ano (€) <small>prémios, rendas… opcional</small><input name="income_extras" inputmode="decimal" placeholder="0,00" autocomplete="off" /></label>
+      <label>Pessoal por mês, para cada um (€) <small>gastos sem dar contas</small><input name="personal_each" inputmode="decimal" placeholder="0,00" autocomplete="off" /></label>
+      <label>Férias por ano (€) <small>soma das viagens (grupos)</small><input name="holidays_year" inputmode="decimal" placeholder="0,00" autocomplete="off" /></label>
+      <div class="plan-split" id="plan-split"></div>
+      <p class="field-label">Irregulares (limite por ano)</p>
+      <ul class="list flat" id="plan-irregular"></ul>
+      <button class="btn ghost small" type="button" id="plan-add-irregular">+ Despesa irregular</button>
+      <p class="error" id="plan-error" role="alert"></p>
+      <div class="sheet-actions">
+        <button class="btn" type="button" data-close>Cancelar</button>
+        <button class="btn primary" type="submit">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- FOLHA: REVER LIMITES -->
+  <dialog id="review-sheet" class="sheet">
+    <form id="review-form" method="dialog">
+      <h2>Rever limites</h2>
+      <p class="hint" id="review-basis"></p>
+      <ul class="list flat review-list" id="review-list"></ul>
+      <p class="error" id="review-error" role="alert"></p>
+      <div class="sheet-actions">
+        <button class="btn" type="button" data-close>Cancelar</button>
+        <button class="btn primary" type="submit" id="review-apply">Aplicar</button>
+      </div>
+    </form>
+  </dialog>
+
   <!-- FOLHA: LIMITE DE ORÇAMENTO -->
   <dialog id="budget-sheet" class="sheet">
     <form id="budget-form" method="dialog">
@@ -343,7 +399,12 @@
         <span class="field-label">Categoria</span>
         <div class="chips" id="budget-cats"></div>
       </div>
+      <div class="seg pick" id="budget-period-seg" role="group" aria-label="Período do limite">
+        <button type="button" data-period="month" aria-pressed="true">Por mês</button>
+        <button type="button" data-period="year" aria-pressed="false">Por ano</button>
+      </div>
       <label id="budget-amount-label">Limite mensal (€)<input name="amount" inputmode="decimal" required placeholder="0,00" autocomplete="off" /></label>
+      <p class="hint" id="budget-hint"></p>
       <p class="error" id="budget-error" role="alert"></p>
       <div class="sheet-actions">
         <button class="btn danger" type="button" id="budget-delete" hidden>Remover</button>
