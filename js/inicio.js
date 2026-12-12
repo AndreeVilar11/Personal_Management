@@ -1,4 +1,4 @@
-import { $, cap, el, fill, fmt, isoDate, lsSet, me, myBalance, other, sb, state } from './base.js';
+import { $, cap, el, fill, fmt, isoDate, limitsAt, lsSet, me, myBalance, other, sb, state } from './base.js';
 import { refresh } from './dados.js';
 import { setModule } from './navegacao.js';
 import { render } from './financas.js';
@@ -20,7 +20,8 @@ export async function loadHome() {
     sb.from('expenses').select('amount,category_id,personal,in_budget,recurring_id').eq('group_id', casa.id)
       .gte('spent_on', start).lt('spent_on', end),
   ]);
-  state.home = { budgets: b.data ?? [], expenses: e.data ?? [] };
+  const limits = limitsAt(b.data ?? [], start); // limites em vigor este mês; os anuais não entram no mês
+  state.home = { budgets: [...limits.values()].filter((x) => x.period !== 'year'), expenses: e.data ?? [] };
 }
 
 function goFinance({ tab = 'expenses' } = {}) {

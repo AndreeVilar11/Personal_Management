@@ -49,6 +49,31 @@ export const monthFmt = new Intl.DateTimeFormat('pt-PT', { month: 'long', year: 
 export const dayFmt = new Intl.DateTimeFormat('pt-PT', { weekday: 'long', day: 'numeric', month: 'short' });
 const pad = (n) => String(n).padStart(2, '0');
 export const isoDate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+/** Primeiro dia do mês, em texto (2027-03-01). */
+export const monthIso = (d) => isoDate(new Date(d.getFullYear(), d.getMonth(), 1));
+
+/**
+ * Limites em vigor num mês: por categoria, o mais recente com "a partir de" ≤ mês.
+ * Um limite a 0 quer dizer "deixou de ter limite". Devolve Map category_id → linha.
+ */
+export function limitsAt(rows, month) {
+  const best = new Map();
+  for (const r of rows) {
+    if (r.valid_from > month) continue;
+    const cur = best.get(r.category_id);
+    if (!cur || r.valid_from > cur.valid_from) best.set(r.category_id, r);
+  }
+  for (const [k, r] of best) if (!(Number(r.amount) > 0)) best.delete(k);
+  return best;
+}
+
+/** O plano da casa em vigor num mês (ou null). */
+export function planAt(rows, month) {
+  return rows.filter((p) => p.valid_from <= month).sort((a, b) => b.valid_from.localeCompare(a.valid_from))[0] ?? null;
+}
+
+/** Rendimento por mês a usar no plano: (líquido × 12 ou 14 + extras) ÷ 12. */
+export const incomePerMonth = (p) => (p ? (Number(p.income_monthly) * Number(p.income_payments) + Number(p.income_extras)) / 12 : 0);
 export const today = () => isoDate(new Date());
 export const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -99,7 +124,10 @@ export const state = {
   queue: false,      // a classificar em sequência
   groups: [],        // [{id, name, is_default, archived_at}]
   allBalances: [],   // saldos de todos os grupos
-  budgets: [],       // limites do grupo atual [{id, category_id, amount}]
+  budgets: [],       // limites MENSAIS em vigor no mês visível (calculados de budgetRows)
+  budgetRows: [],    // todos os limites do grupo, com histórico [{category_id, amount, period, valid_from}]
+  plan: [],          // plano da casa com histórico [{valid_from, income_monthly, income_payments, …}]
+  monthSpend: [],    // gasto por grupo, mês e categoria (últimos 13 meses)
   editingBudget: null,
   filter: 'all',     // lista de despesas: all | shared | mine
   module: 'home', // home | finance | shopping | tasks — a app abre sempre no Início

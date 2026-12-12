@@ -55,9 +55,9 @@ async function onSession(session) {
 
 // ---------- últimos dados guardados no telemóvel (para abrir instantâneo) ----------
 // Só se guarda a vista com que a app abre: grupo Casa, mês corrente. Ao sair da conta, apaga-se.
-const SNAP_V = 1;
+const SNAP_V = 2; // v26: limites com histórico e plano do ano
 const SNAP_KEYS = ['members', 'groups', 'expenses', 'settlements', 'recurring', 'categories', 'uncategorized',
-  'allBalances', 'balances', 'budgets', 'prevTotal', 'prevSameDay', 'home', 'lists', 'items', 'frequent', 'tasks',
+  'allBalances', 'balances', 'budgetRows', 'plan', 'monthSpend', 'prevTotal', 'prevSameDay', 'home', 'lists', 'items', 'frequent', 'tasks',
   'assets', 'snaps', 'series', 'goals', 'allocs', 'progress', 'history'];
 const snapKey = () => `snap:${state.user?.id}`;
 const thisMonth = () => { const d = new Date(); return isoDate(new Date(d.getFullYear(), d.getMonth(), 1)); };
@@ -179,7 +179,9 @@ async function loadFinance(scope, after) {
       .gte('spent_on', ps).lt('spent_on', isoDate(state.month));
   }
   const skip = Promise.resolve(null);
-  const [exp, set, prev, bal, rec, cats, use, sug, unc, bud, hist] = await Promise.all([
+  const casaId = state.groups.find((g) => g.is_default)?.id;
+  const since = isoDate(new Date(new Date().getFullYear(), new Date().getMonth() - 12, 1));
+  const [exp, set, prev, bal, rec, cats, use, sug, unc, bud, hist, plan, spend] = await Promise.all([
     expQ.order('spent_on', { ascending: false }).order('created_at', { ascending: false }),
     setQ,
     prevQ,
@@ -191,9 +193,12 @@ async function loadFinance(scope, after) {
     monthOnly ? skip : sb.from('category_suggestions').select('*'),
     monthOnly ? skip : sb.from('expenses').select('*').is('category_id', null)
       .order('spent_on', { ascending: false }).limit(200),
-    monthOnly ? skip : sb.from('budgets').select('*').eq('group_id', gid),
+    monthOnly ? skip : sb.from('budgets').select('*').eq('group_id', gid).order('valid_from'),
     monthOnly ? skip : sb.from('expenses').select('description,category_id,split,joint,personal,paid_by,amount,spent_on')
       .eq('group_id', gid).order('spent_on', { ascending: false }).limit(400),
+    // plano do ano e gasto por mês (fecho do mês, irregulares, sugestões de limites)
+    monthOnly || !casaId ? skip : sb.from('budget_plan').select('*').eq('group_id', casaId).order('valid_from'),
+    monthOnly ? skip : sb.from('category_month_spend').select('*').gte('month', since),
   ]);
   const prevCounted = prev.data ? prev.data.filter((e) => !e.personal || e.in_budget) : null;
   state.prevTotal = prevCounted ? prevCounted.reduce((s, e) => s + Number(e.amount), 0) : null;
@@ -205,7 +210,9 @@ async function loadFinance(scope, after) {
     || (e.spent_on >= isoDate(state.month) && e.spent_on < isoDate(new Date(state.month.getFullYear(), state.month.getMonth() + 1, 1))))];
   state.settlements = set.data ?? [];
   if (!monthOnly) {
-    state.budgets = bud.data ?? [];
+    state.budgetRows = bud.data ?? [];
+    state.plan = plan?.data ?? [];
+    state.monthSpend = spend?.data ?? [];
     state.categories = cats.data ?? [];
     state.usage = new Map((use.data ?? []).map((u) => [u.category_id, u.n]));
     state.suggest = new Map((sug.data ?? []).map((x) => [x.key, x.category_id]));
@@ -231,7 +238,7 @@ function subscribe() {
   };
   const on = (table, scope) => channel.on('postgres_changes', { event: '*', schema: 'public', table }, later(scope));
   channel = sb.channel('changes');
-  ['expenses', 'settlements', 'categories', 'budgets', 'recurring_expenses'].forEach((t) => on(t, 'finance'));
+  ['expenses', 'settlements', 'categories', 'budgets', 'budget_plan', 'recurring_expenses'].forEach((t) => on(t, 'finance'));
   on('groups', 'groups');
   ['shopping_items', 'shopping_lists'].forEach((t) => on(t, 'shopping'));
   ['assets', 'asset_snapshots', 'goals', 'goal_allocations'].forEach((t) => on(t, 'wealth'));

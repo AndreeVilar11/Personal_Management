@@ -1,6 +1,6 @@
 import {
   $, cap, catName, currentGroup, dayFmt, deleteWithUndo, el, fill, fmt, isArchived, isDefaultGroup, monthFmt,
-  nameOf, other, state, swipeToDelete,
+  monthIso, nameOf, other, planAt, state, swipeToDelete,
 } from './base.js';
 import { refresh } from './dados.js';
 import { renderDrawer, showTab } from './navegacao.js';
@@ -145,7 +145,11 @@ function renderSummary() {
 function renderMine() {
   const mine = state.expenses.filter((e) => e.personal && isMine(e));
   const total = sum(mine);
-  $('#mine-sum').textContent = mine.length ? `${mine.length} ${mine.length === 1 ? 'despesa' : 'despesas'} · ${fmt(total)} · só tu vês` : 'Nenhuma neste período · só tu vês';
+  // com plano do ano: o que já gastaste do teu dinheiro pessoal do mês (as pessoais incluídas no orçamento não contam)
+  const allowance = isDefaultGroup() ? Number(planAt(state.plan, monthIso(state.month))?.personal_each ?? 0) : 0;
+  const ownSpend = sum(mine.filter((e) => !e.in_budget));
+  $('#mine-sum').textContent = allowance ? `${fmt(ownSpend)} de ${fmt(allowance)} · só tu vês`
+    : mine.length ? `${mine.length} ${mine.length === 1 ? 'despesa' : 'despesas'} · ${fmt(total)} · só tu vês` : 'Nenhuma neste período · só tu vês';
   const byCat = new Map();
   for (const e of mine) byCat.set(e.category_id ?? null, (byCat.get(e.category_id ?? null) ?? 0) + Number(e.amount));
   const rows = [...byCat.entries()].sort((x, y) => y[1] - x[1]);
