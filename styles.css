@@ -802,3 +802,5 @@ small { font-size: .88rem; }
 /* v27 — folha aberta: a página de trás fica presa (no iPhone, o deslize passava para a lista) */
 body.scroll-locked { position: fixed; left: 0; right: 0; width: 100%; overflow: hidden; }
 .sheet, .sheet form { overscroll-behavior: contain; }
+.plan-months { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.plan-months[hidden] { display: none; }

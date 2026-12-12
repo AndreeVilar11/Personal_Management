@@ -400,3 +400,11 @@ Para atualizar: na raiz, envia `sw.js` e `README.md`. Espera uns 3 minutos. Na p
 - No iPhone, deslizar dentro de uma folha (por exemplo, a de nova despesa) fazia deslizar também a lista por trás. Agora, enquanto há uma folha aberta, a página de trás fica presa; ao fechar, volta exatamente ao sítio onde estava.
 
 Para atualizar: na raiz, envia `styles.css`, `sw.js` e `README.md`. Espera uns 3 minutos. Na pasta `js`, envia `base.js` e `notificacoes.js`.
+
+### Versão 28 — meses dos subsídios
+- Com «14 meses», o Plano pergunta em que meses entram os subsídios. Por omissão: férias em junho e Natal em novembro.
+- O planeamento continua a repartir o rendimento do ano por 12, para os limites não dependerem do mês. Uma nota diz quanto entra nos meses normais e quanto entra a mais nos meses dos subsídios.
+- O **fecho do mês** usa o que entrou de facto: o líquido normal, mais o subsídio no mês em que é pago. O «sobrou» bate com o que veem no banco.
+- A migração `supabase/migracao-017-meses-subsidios.sql` já foi aplicada diretamente no Supabase.
+
+Para atualizar: na raiz, envia `index.html`, `styles.css`, `sw.js` e `README.md`. Espera uns 3 minutos. Na pasta `js`, envia `base.js` e `orcamento.js`.
