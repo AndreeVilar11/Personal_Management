@@ -1,5 +1,5 @@
 import {
-  $, amountToInput, cap, catName, el, fill, fmt, incomePerMonth, isArchived, isDefaultGroup, limitsAt, lsGet, lsSet,
+  $, amountToInput, cap, catName, el, fill, fmt, incomeInMonth, incomePerMonth, isArchived, isDefaultGroup, limitsAt, lsGet, lsSet,
   monthIso, parseAmount, planAt, sb, state,
 } from './base.js';
 import { refresh } from './dados.js';
@@ -199,7 +199,14 @@ const planForm = $('#plan-form');
 let planPayments = 14;
 function drawPayments() {
   $('#plan-payments').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.n) === planPayments)));
+  $('#plan-months').hidden = planPayments !== 14;
 }
+// meses dos subsídios (com 14 meses)
+const MONTHS = Array.from({ length: 12 }, (_, i) => cap(new Intl.DateTimeFormat('pt-PT', { month: 'long' }).format(new Date(2027, i, 1))));
+['holiday_month', 'xmas_month'].forEach((k) => {
+  fill(planForm.elements[k], ...MONTHS.map((name, i) => el('option', { value: String(i + 1) }, name)));
+  planForm.elements[k].addEventListener('change', drawPlanSplit);
+});
 $('#plan-payments').addEventListener('click', (ev) => {
   const b = ev.target.closest('button[data-n]'); if (!b) return;
   planPayments = Number(b.dataset.n); drawPayments(); drawPlanSplit();
@@ -208,6 +215,7 @@ $('#plan-payments').addEventListener('click', (ev) => {
 function drawPlanSplit() {
   const f = planForm.elements;
   const draft = { income_monthly: parseAmount(f.income_monthly.value) || 0, income_payments: planPayments,
+    holiday_month: Number(f.holiday_month.value), xmas_month: Number(f.xmas_month.value),
     income_extras: parseAmount(f.income_extras.value) || 0, personal_each: parseAmount(f.personal_each.value) || 0,
     holidays_year: parseAmount(f.holidays_year.value) || 0, valid_from: '0000-01-01' };
   const saved = state.plan; state.plan = [draft];
@@ -225,7 +233,12 @@ function drawPlanSplit() {
     bar,
     el('ul', { class: 'split-legend' }, ...parts.map(([label, v, cls]) =>
       el('li', {}, el('span', { class: `dot ${cls}` }), label, el('b', {}, fmt(v))))),
-    n.rest < 0 ? el('p', { class: 'neg-text' }, `O plano gasta mais ${fmt(-n.rest)} por mês do que entra.`) : null);
+    n.rest < 0 ? el('p', { class: 'neg-text' }, `O plano gasta mais ${fmt(-n.rest)} por mês do que entra.`) : null,
+    // a média esconde que nos meses normais entra menos: dizê-lo, para o mês a mês bater com o banco
+    planPayments === 14 && draft.income_monthly ? el('p', { class: 'hint' },
+      `Nos meses normais entram ${fmt(draft.income_monthly + draft.income_extras / 12)}; em ${MONTHS[draft.holiday_month - 1].toLowerCase()}`
+      + ` e ${MONTHS[draft.xmas_month - 1].toLowerCase()} entram mais ${fmt(draft.income_monthly)} cada.`
+      + ' É com os subsídios que se pagam as irregulares e se reforça a poupança.') : null);
 }
 ['income_monthly', 'income_extras', 'personal_each', 'holidays_year'].forEach((k) => planForm.elements[k].addEventListener('input', drawPlanSplit));
 
@@ -240,7 +253,10 @@ export function openPlan() {
   f.income_extras.value = p && Number(p.income_extras) ? amountToInput(p.income_extras) : '';
   f.personal_each.value = p && Number(p.personal_each) ? amountToInput(p.personal_each) : '';
   f.holidays_year.value = p && Number(p.holidays_year) ? amountToInput(p.holidays_year) : '';
-  planPayments = p ? Number(p.income_payments) : 14; drawPayments();
+  planPayments = p ? Number(p.income_payments) : 14;
+  f.holiday_month.value = String(p?.holiday_month ?? 6);
+  f.xmas_month.value = String(p?.xmas_month ?? 11);
+  drawPayments();
   drawPlanIrregular();
   drawPlanSplit();
   if (!$('#plan-sheet').open) $('#plan-sheet').showModal();
@@ -268,6 +284,7 @@ planForm.addEventListener('submit', async (ev) => {
   const num = (k) => (f[k].value.trim() ? parseAmount(f[k].value) : 0);
   const row = { group_id: casaId(), valid_from: monthIso(new Date()), income_monthly: num('income_monthly'),
     income_payments: planPayments, income_extras: num('income_extras'), personal_each: num('personal_each'),
+    holiday_month: Number(f.holiday_month.value), xmas_month: Number(f.xmas_month.value),
     holidays_year: num('holidays_year') };
   if (['income_monthly', 'income_extras', 'personal_each', 'holidays_year'].some((k) => !(row[k] >= 0))) {
     $('#plan-error').textContent = 'Há um valor inválido.'; return;
@@ -310,7 +327,9 @@ function renderClose() {
     .filter((x) => x.spent > Number(x.b.amount) + 0.004).sort((a, b) => (b.spent - b.b.amount) - (a.spent - a.b.amount));
   const n = planNumbers(pm);
   const trips = state.monthSpend.filter((r) => r.group_id !== casaId() && r.month === pm).reduce((s, r) => s + Number(r.total), 0);
-  const saved = n.income ? n.income - total - trips - n.personal : null;
+  const cameIn = incomeInMonth(n.p, pm); // o que entrou de facto (com o subsídio, se for o mês dele)
+  const saved = n.income ? cameIn - total - trips - n.personal : null;
+  const plannedRest = cameIn - n.fixed - n.daily - n.irregular - n.personal;
   card.hidden = false;
   fill(card,
     el('div', { class: 'close-top' }, el('p', { class: 'b-label' }, `${cap(monthName(pm))} fechado`),
@@ -318,7 +337,7 @@ function renderClose() {
     saved != null
       ? el('p', { class: 'b-total' }, `${saved >= 0 ? '+' : '−'} ${fmt(Math.abs(saved))}`, el('small', {}, saved >= 0 ? ' para poupar' : ' acima do rendimento'))
       : el('p', { class: 'b-total' }, fmt(total), el('small', {}, ' gastos da casa')),
-    saved != null ? el('p', { class: 'b-sub' }, `Plano: ${fmt(n.rest)} · rendimento menos todos os gastos e o pessoal`) : null,
+    saved != null ? el('p', { class: 'b-sub' }, `Entraram ${fmt(cameIn)} · o plano previa sobrar ${fmt(plannedRest)}`) : null,
     el('ul', { class: 'close-lines' },
       dailyLimit ? el('li', {}, el('span', {}, 'Categorias com limite'), el('span', {}, `${fmt(inLimits)} de ${fmt(dailyLimit)}`)) : null,
       noLimit ? el('li', {}, el('span', {}, 'Sem limite'), el('span', {}, fmt(noLimit))) : null,

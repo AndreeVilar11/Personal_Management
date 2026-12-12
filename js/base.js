@@ -74,6 +74,19 @@ export function planAt(rows, month) {
 
 /** Rendimento por mês a usar no plano: (líquido × 12 ou 14 + extras) ÷ 12. */
 export const incomePerMonth = (p) => (p ? (Number(p.income_monthly) * Number(p.income_payments) + Number(p.income_extras)) / 12 : 0);
+
+/**
+ * O que entra de facto num mês: o líquido normal, mais o subsídio no mês em que é pago
+ * (com 14 meses), mais os extras repartidos. É o que se usa no fecho do mês.
+ */
+export function incomeInMonth(p, month) {
+  if (!p) return 0;
+  const m = Number(month.slice(5, 7));
+  const base = Number(p.income_monthly);
+  const subs = Number(p.income_payments) === 14
+    ? (m === Number(p.holiday_month ?? 6) ? base : 0) + (m === Number(p.xmas_month ?? 11) ? base : 0) : 0;
+  return base + subs + Number(p.income_extras) / 12;
+}
 export const today = () => isoDate(new Date());
 export const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
