@@ -351,3 +351,14 @@ Para atualizar:
 2. **GitHub, primeiro a pasta `js`:** entra na pasta `js` e envia, num só envio, os 11 ficheiros da pasta `js` do zip. Um deles é novo: `supabase-lib.js`.
 3. **GitHub, depois a raiz:** envia `app.js`, `index.html`, `styles.css`, `sw.js` e `README.md`. O `config.js` e o `manifest.webmanifest` são teus e ficam como estão.
 4. Abre a app. Deve aparecer a barra azul «Atualizar». Toca nela e a app passa para a versão 24.
+
+## Versão 25 — para quem, na tarefa rápida
+- Ao escrever uma tarefa no campo rápido, aparecem por baixo três botões: «Eu · Sónia · Os dois».
+  - Começam em «Eu».
+  - Se a frase disser «para a Sónia» ou «para os dois», o botão certo marca-se sozinho.
+  - Um toque noutro botão muda a pessoa, sem escrever nada.
+  - Depois de guardar, a próxima tarefa volta a começar em «Eu».
+- Com o campo vazio, os botões não aparecem e o ecrã fica como antes.
+- O exemplo no campo passa a ser «Regar amanhã para a Sónia», e a linha de confirmação diz «toca + para guardar».
+
+Para atualizar: na raiz, envia `index.html`, `styles.css`, `sw.js` e `README.md`. Na pasta `js`, envia `tarefas.js`. Faz os dois envios com uns minutos de intervalo, para o GitHub Pages não falhar. Ao abrir a app, toca em «Atualizar».

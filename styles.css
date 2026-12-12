@@ -763,3 +763,5 @@ small { font-size: .88rem; }
 .update-bar button { min-height: 36px; padding: 0 14px; border-radius: 99px; border: 0; background: #fff; color: #111;
   font: inherit; font-weight: 600; cursor: pointer; }
 .update-bar button:disabled { opacity: .6; }
+/* v25 — para quem, no campo rápido das tarefas (aparece só ao escrever) */
+.quick-who { margin-top: 8px; }
