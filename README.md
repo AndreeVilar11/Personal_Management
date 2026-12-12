@@ -395,3 +395,8 @@ Para atualizar:
 - Se a app não conseguir ler os limites, o plano ou os gastos por mês, mantém o que tinha e mostra um aviso, em vez de dizer «Ainda sem limites». Quando a causa é uma migração por correr no Supabase, o aviso diz isso.
 
 Para atualizar: na raiz, envia `sw.js` e `README.md`. Espera uns 3 minutos. Na pasta `js`, envia `dados.js`.
+
+### Versão 27 — folha aberta, ecrã de trás parado
+- No iPhone, deslizar dentro de uma folha (por exemplo, a de nova despesa) fazia deslizar também a lista por trás. Agora, enquanto há uma folha aberta, a página de trás fica presa; ao fechar, volta exatamente ao sítio onde estava.
+
+Para atualizar: na raiz, envia `styles.css`, `sw.js` e `README.md`. Espera uns 3 minutos. Na pasta `js`, envia `base.js` e `notificacoes.js`.

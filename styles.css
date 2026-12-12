@@ -799,3 +799,6 @@ small { font-size: .88rem; }
 .pill.keep { background: var(--line); color: var(--muted); }
 #plan-irregular { margin-bottom: 6px; }
 #plan-form .field-label { margin: 10px 0 2px; }
+/* v27 — folha aberta: a página de trás fica presa (no iPhone, o deslize passava para a lista) */
+body.scroll-locked { position: fixed; left: 0; right: 0; width: 100%; overflow: hidden; }
+.sheet, .sheet form { overscroll-behavior: contain; }
