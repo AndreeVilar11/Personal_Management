@@ -210,9 +210,18 @@ async function loadFinance(scope, after) {
     || (e.spent_on >= isoDate(state.month) && e.spent_on < isoDate(new Date(state.month.getFullYear(), state.month.getMonth() + 1, 1))))];
   state.settlements = set.data ?? [];
   if (!monthOnly) {
-    state.budgetRows = bud.data ?? [];
-    state.plan = plan?.data ?? [];
-    state.monthSpend = spend?.data ?? [];
+    // Se a leitura falhar (ex.: falta correr uma migração), manter o que havia e avisar:
+    // uma lista vazia faria parecer que não há limites.
+    const failed = [bud, plan, spend].filter((r) => r?.error);
+    if (!bud.error) state.budgetRows = bud.data ?? [];
+    if (plan && !plan.error) state.plan = plan.data ?? [];
+    if (spend && !spend.error) state.monthSpend = spend.data ?? [];
+    if (failed.length) {
+      console.error('orçamento:', failed.map((r) => r.error));
+      const schema = failed.some((r) => ['42703', '42P01', 'PGRST204', 'PGRST205'].includes(r.error.code));
+      toast(schema ? 'Não foi possível ler o orçamento: falta correr uma migração no Supabase.'
+        : 'Não foi possível ler o orçamento. Estás a ver os últimos dados guardados.');
+    }
     state.categories = cats.data ?? [];
     state.usage = new Map((use.data ?? []).map((u) => [u.category_id, u.n]));
     state.suggest = new Map((sug.data ?? []).map((x) => [x.key, x.category_id]));
