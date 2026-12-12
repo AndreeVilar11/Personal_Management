@@ -390,3 +390,8 @@ Para atualizar:
 3. **Espera uns 3 minutos**, até a publicação ficar verde em Actions.
 4. **GitHub, pasta `js`:** envia `base.js`, `dados.js`, `financas.js`, `inicio.js` e `orcamento.js`.
 5. Abre a app e toca em «Atualizar».
+
+### Versão 26.1 — aviso quando o orçamento não pode ser lido
+- Se a app não conseguir ler os limites, o plano ou os gastos por mês, mantém o que tinha e mostra um aviso, em vez de dizer «Ainda sem limites». Quando a causa é uma migração por correr no Supabase, o aviso diz isso.
+
+Para atualizar: na raiz, envia `sw.js` e `README.md`. Espera uns 3 minutos. Na pasta `js`, envia `dados.js`.
