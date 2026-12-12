@@ -108,6 +108,7 @@ navigator.serviceWorker?.addEventListener('message', (e) => { if (e.data?.open =
 const topbarEl = document.querySelector('.topbar');
 let compactTop = false;
 addEventListener('scroll', () => {
+  if (document.body.classList.contains('scroll-locked')) return; // folha aberta: o ecrã de trás está parado
   const c = scrollY > 40;
   if (c !== compactTop) { compactTop = c; topbarEl.classList.toggle('compact', c); }
 }, { passive: true });

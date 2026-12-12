@@ -265,3 +265,22 @@ export async function deleteWithUndo(table, row, msg, reload) {
     await reload();
   });
 }
+
+// ---------- folhas: o ecrã de trás não mexe ----------
+// No iPhone, deslizar dentro de uma folha (dialog) também fazia deslizar a lista por trás.
+// Enquanto houver uma folha aberta, a página fica presa no sítio onde estava; ao fechar, volta lá.
+let lockedY = 0;
+function syncScrollLock() {
+  const open = document.querySelector('dialog[open]');
+  const body = document.body;
+  if (open && !body.classList.contains('scroll-locked')) {
+    lockedY = window.scrollY;
+    body.style.top = `-${lockedY}px`;
+    body.classList.add('scroll-locked');
+  } else if (!open && body.classList.contains('scroll-locked')) {
+    body.classList.remove('scroll-locked');
+    body.style.top = '';
+    window.scrollTo(0, lockedY);
+  }
+}
+new MutationObserver(syncScrollLock).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['open'] });
