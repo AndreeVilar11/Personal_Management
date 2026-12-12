@@ -222,13 +222,27 @@ $('#task-delete').addEventListener('click', async () => {
 
 // campo rápido: "Regar plantas amanhã", "Ligar ao canalizador sexta para a Sónia"
 const quickInput = $('#quick-task-input');
+// Para quem: os botões seguem a frase ("para a Sónia"), mas um toque manda (fica em quickWho).
+let quickWho = null;
+const quickParse = () => {
+  const p = parseTask(quickInput.value.trim(), state.members, state.user.id, new Date());
+  return { ...p, assignee: quickWho ?? p.assignee };
+};
 function quickPreview() {
   const v = quickInput.value.trim();
   const hint = $('#quick-task-hint');
-  if (!v) { hint.hidden = true; return; }
-  const p = parseTask(v, state.members, state.user.id, new Date());
+  const seg = $('#quick-who');
+  if (!v) { hint.hidden = true; seg.hidden = true; quickWho = null; return; }
+  const p = quickParse();
+  const other = state.members.find((m) => m.user_id !== state.user.id);
+  const opts = [[state.user.id, 'Eu'], ...(other ? [[other.user_id, other.name.split(/\s+/)[0]]] : []), ['both', 'Os dois']];
+  fill(seg, ...opts.map(([id, label]) => el('button', {
+    type: 'button', 'aria-pressed': String(p.assignee === id),
+    onclick: () => { quickWho = id; quickPreview(); quickInput.focus(); },
+  }, label)));
+  seg.hidden = false;
   const who = p.assignee === 'both' ? 'Para os dois' : p.assignee === state.user.id ? 'Para ti' : `Para ${nameOf(p.assignee)}`;
-  hint.textContent = `${who} · ${p.due_on ? dueLabel(p.due_on) : 'sem data'} · Enter para guardar`;
+  hint.textContent = `${who} · ${p.due_on ? dueLabel(p.due_on) : 'sem data'} · toca + para guardar`;
   hint.hidden = false;
 }
 quickInput.addEventListener('input', quickPreview);
@@ -236,13 +250,13 @@ $('#quick-task').addEventListener('submit', async (ev) => {
   ev.preventDefault();
   const v = quickInput.value.trim();
   if (!v) { openTask(); return; } // + com o campo vazio: folha completa (pessoa, data, repetir, nota)
-  const p = parseTask(v, state.members, state.user.id, new Date());
+  const p = quickParse();
   if (!p.title) return;
   const row = { title: p.title, assignee: p.assignee === 'both' ? null : p.assignee, due_on: p.due_on };
   const { data: saved, error } = await sb.from('tasks').insert(row).select('id').single();
   if (error) { alert(`Não foi possível guardar: ${error.message}`); return; }
   if (row.assignee !== state.user.id) notifyTask('assigned', saved.id);
-  quickInput.value = ''; quickPreview();
+  quickInput.value = ''; quickWho = null; quickPreview(); // a próxima volta a começar em "Eu"
   toast('Tarefa guardada');
   await loadTasks(); render();
 });
