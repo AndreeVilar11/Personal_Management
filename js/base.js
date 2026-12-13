@@ -72,20 +72,37 @@ export function planAt(rows, month) {
   return rows.filter((p) => p.valid_from <= month).sort((a, b) => b.valid_from.localeCompare(a.valid_from))[0] ?? null;
 }
 
-/** Rendimento por mês a usar no plano: (líquido × 12 ou 14 + extras) ÷ 12. */
-export const incomePerMonth = (p) => (p ? (Number(p.income_monthly) * Number(p.income_payments) + Number(p.income_extras)) / 12 : 0);
+/** Entradas extra certas e ativas: são as únicas que contam no plano. */
+const certainExtras = (extras) => extras.filter((e) => e.active !== false && e.kind === 'certain');
+/** A parte de uma entrada certa que cai num mês (1–12): valor anual × % do mês ÷ soma das %. */
+export function extraInMonth(e, m) {
+  const months = e.months ?? [];
+  const sum = months.reduce((s, x) => s + Number(x.pct), 0);
+  const here = months.find((x) => Number(x.m) === m);
+  return sum && here ? (Number(e.annual_amount) * Number(here.pct)) / sum : 0;
+}
+
+/** Rendimento por mês a usar no plano: (líquido × 12 ou 14 + entradas certas por ano) ÷ 12. */
+export const incomePerMonth = (p, extras = []) => (p ? (Number(p.income_monthly) * Number(p.income_payments)
+  + Number(p.income_extras ?? 0) + certainExtras(extras).reduce((s, e) => s + Number(e.annual_amount), 0)) / 12 : 0);
 
 /**
  * O que entra de facto num mês: o líquido normal, mais o subsídio no mês em que é pago
  * (com 14 meses), mais os extras repartidos. É o que se usa no fecho do mês.
  */
-export function incomeInMonth(p, month) {
+export function incomeInMonth(p, month, extras = [], receipts = []) {
   if (!p) return 0;
   const m = Number(month.slice(5, 7));
   const base = Number(p.income_monthly);
   const subs = Number(p.income_payments) === 14
     ? (m === Number(p.holiday_month ?? 6) ? base : 0) + (m === Number(p.xmas_month ?? 11) ? base : 0) : 0;
-  return base + subs + Number(p.income_extras) / 12;
+  return base + subs + Number(p.income_extras ?? 0) / 12 + extrasInMonth(month, extras, receipts);
+}
+/** Entradas extra de um mês: a parte das certas que cai nesse mês + o que foi registado (variáveis). */
+export function extrasInMonth(month, extras = [], receipts = []) {
+  const m = Number(month.slice(5, 7));
+  return certainExtras(extras).reduce((s, e) => s + extraInMonth(e, m), 0)
+    + receipts.filter((r) => r.month === month).reduce((s, r) => s + Number(r.amount), 0);
 }
 export const today = () => isoDate(new Date());
 export const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -141,6 +158,8 @@ export const state = {
   budgetRows: [],    // todos os limites do grupo, com histórico [{category_id, amount, period, valid_from}]
   plan: [],          // plano da casa com histórico [{valid_from, income_monthly, income_payments, …}]
   monthSpend: [],    // gasto por grupo, mês e categoria (últimos 13 meses)
+  extras: [],        // entradas extra da casa [{name, kind: certain|variable, annual_amount, months: [{m, pct}]}]
+  receipts: [],      // valores que entraram de facto [{extra_id, month, amount}] (últimos 13 meses)
   editingBudget: null,
   filter: 'all',     // lista de despesas: all | shared | mine
   module: 'home', // home | finance | shopping | tasks — a app abre sempre no Início

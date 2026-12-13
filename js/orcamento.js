@@ -1,5 +1,5 @@
 import {
-  $, amountToInput, cap, catName, el, fill, fmt, incomeInMonth, incomePerMonth, isArchived, isDefaultGroup, limitsAt, lsGet, lsSet,
+  $, amountToInput, cap, catName, el, extrasInMonth, fill, fmt, incomeInMonth, incomePerMonth, isArchived, isDefaultGroup, limitsAt, lsGet, lsSet,
   monthIso, parseAmount, planAt, sb, state,
 } from './base.js';
 import { refresh } from './dados.js';
@@ -181,7 +181,7 @@ export function planNumbers(month) {
   const daily = Math.max(0, monthlyL.reduce((s, b) => s + Number(b.amount), 0) - fixedInLimits);
   const irregular = (yearlyL.reduce((s, b) => s + Number(b.amount), 0) + Number(p?.holidays_year ?? 0)) / 12;
   const personal = Number(p?.personal_each ?? 0) * Math.max(state.members.length, 1);
-  const income = incomePerMonth(p);
+  const income = incomePerMonth(p, state.extras);
   return { p, income, fixed, daily, irregular, personal, rest: income - fixed - daily - irregular - personal };
 }
 
@@ -216,7 +216,7 @@ function drawPlanSplit() {
   const f = planForm.elements;
   const draft = { income_monthly: parseAmount(f.income_monthly.value) || 0, income_payments: planPayments,
     holiday_month: Number(f.holiday_month.value), xmas_month: Number(f.xmas_month.value),
-    income_extras: parseAmount(f.income_extras.value) || 0, personal_each: parseAmount(f.personal_each.value) || 0,
+    income_extras: Number(planAt(state.plan, monthIso(new Date()))?.income_extras ?? 0), personal_each: parseAmount(f.personal_each.value) || 0,
     holidays_year: parseAmount(f.holidays_year.value) || 0, valid_from: '0000-01-01' };
   const saved = state.plan; state.plan = [draft];
   const n = planNumbers(monthIso(new Date()));
@@ -236,11 +236,12 @@ function drawPlanSplit() {
     n.rest < 0 ? el('p', { class: 'neg-text' }, `O plano gasta mais ${fmt(-n.rest)} por mês do que entra.`) : null,
     // a média esconde que nos meses normais entra menos: dizê-lo, para o mês a mês bater com o banco
     planPayments === 14 && draft.income_monthly ? el('p', { class: 'hint' },
-      `Nos meses normais entram ${fmt(draft.income_monthly + draft.income_extras / 12)}; em ${MONTHS[draft.holiday_month - 1].toLowerCase()}`
+      `Nos meses normais entram ${fmt(draft.income_monthly)}; em ${MONTHS[draft.holiday_month - 1].toLowerCase()}`
       + ` e ${MONTHS[draft.xmas_month - 1].toLowerCase()} entram mais ${fmt(draft.income_monthly)} cada.`
+      + (state.extras.some((e) => e.kind === 'certain' && e.active !== false) ? ' A isto juntam-se as entradas extra certas, nos meses delas.' : '')
       + ' É com os subsídios que se pagam as irregulares e se reforça a poupança.') : null);
 }
-['income_monthly', 'income_extras', 'personal_each', 'holidays_year'].forEach((k) => planForm.elements[k].addEventListener('input', drawPlanSplit));
+['income_monthly', 'personal_each', 'holidays_year'].forEach((k) => planForm.elements[k].addEventListener('input', drawPlanSplit));
 
 export function openPlan() {
   const month = monthIso(new Date());
@@ -250,7 +251,6 @@ export function openPlan() {
   $('#plan-sheet-title').textContent = `Plano de ${new Date().getFullYear()}`;
   const f = planForm.elements;
   f.income_monthly.value = p ? amountToInput(p.income_monthly) : '';
-  f.income_extras.value = p && Number(p.income_extras) ? amountToInput(p.income_extras) : '';
   f.personal_each.value = p && Number(p.personal_each) ? amountToInput(p.personal_each) : '';
   f.holidays_year.value = p && Number(p.holidays_year) ? amountToInput(p.holidays_year) : '';
   planPayments = p ? Number(p.income_payments) : 14;
@@ -258,6 +258,7 @@ export function openPlan() {
   f.xmas_month.value = String(p?.xmas_month ?? 11);
   drawPayments();
   drawPlanIrregular();
+  drawPlanExtras();
   drawPlanSplit();
   if (!$('#plan-sheet').open) $('#plan-sheet').showModal();
 }
@@ -283,16 +284,16 @@ planForm.addEventListener('submit', async (ev) => {
   const f = planForm.elements;
   const num = (k) => (f[k].value.trim() ? parseAmount(f[k].value) : 0);
   const row = { group_id: casaId(), valid_from: monthIso(new Date()), income_monthly: num('income_monthly'),
-    income_payments: planPayments, income_extras: num('income_extras'), personal_each: num('personal_each'),
+    income_payments: planPayments, personal_each: num('personal_each'),
     holiday_month: Number(f.holiday_month.value), xmas_month: Number(f.xmas_month.value),
     holidays_year: num('holidays_year') };
-  if (['income_monthly', 'income_extras', 'personal_each', 'holidays_year'].some((k) => !(row[k] >= 0))) {
+  if (['income_monthly', 'personal_each', 'holidays_year'].some((k) => !(row[k] >= 0))) {
     $('#plan-error').textContent = 'Há um valor inválido.'; return;
   }
   const { error } = await sb.from('budget_plan').upsert(row, { onConflict: 'group_id,valid_from' });
   if (error) { $('#plan-error').textContent = `Não foi possível guardar. ${error.message}`; return; }
   $('#plan-sheet').close();
-  refresh('finance');
+  refresh('plan');
 });
 
 // ---------- fecho do mês e rever limites ----------
@@ -327,7 +328,8 @@ function renderClose() {
     .filter((x) => x.spent > Number(x.b.amount) + 0.004).sort((a, b) => (b.spent - b.b.amount) - (a.spent - a.b.amount));
   const n = planNumbers(pm);
   const trips = state.monthSpend.filter((r) => r.group_id !== casaId() && r.month === pm).reduce((s, r) => s + Number(r.total), 0);
-  const cameIn = incomeInMonth(n.p, pm); // o que entrou de facto (com o subsídio, se for o mês dele)
+  const cameIn = incomeInMonth(n.p, pm, state.extras, state.receipts); // o que entrou de facto: subsídio e entradas extra do mês
+  const extraIn = extrasInMonth(pm, state.extras, state.receipts);
   const saved = n.income ? cameIn - total - trips - n.personal : null;
   const plannedRest = cameIn - n.fixed - n.daily - n.irregular - n.personal;
   card.hidden = false;
@@ -337,7 +339,9 @@ function renderClose() {
     saved != null
       ? el('p', { class: 'b-total' }, `${saved >= 0 ? '+' : '−'} ${fmt(Math.abs(saved))}`, el('small', {}, saved >= 0 ? ' para poupar' : ' acima do rendimento'))
       : el('p', { class: 'b-total' }, fmt(total), el('small', {}, ' gastos da casa')),
-    saved != null ? el('p', { class: 'b-sub' }, `Entraram ${fmt(cameIn)} · o plano previa sobrar ${fmt(plannedRest)}`) : null,
+    saved != null ? el('p', { class: 'b-sub' }, `Entraram ${fmt(cameIn)}${extraIn ? ` (com ${fmt(extraIn)} de entradas extra)` : ''}`
+      + ` · o plano previa sobrar ${fmt(plannedRest)}`) : null,
+    ...pendingVariable(pm),
     el('ul', { class: 'close-lines' },
       dailyLimit ? el('li', {}, el('span', {}, 'Categorias com limite'), el('span', {}, `${fmt(inLimits)} de ${fmt(dailyLimit)}`)) : null,
       noLimit ? el('li', {}, el('span', {}, 'Sem limite'), el('span', {}, fmt(noLimit))) : null,
@@ -518,3 +522,165 @@ $('#budget-delete').addEventListener('click', async () => {
   if (error) { $('#budget-error').textContent = `Não foi possível remover. ${error.message}`; return; }
   afterLimit();
 });
+
+// ---------- entradas extra ----------
+const SHORT = Array.from({ length: 12 }, (_, i) => new Intl.DateTimeFormat('pt-PT', { month: 'short' }).format(new Date(2027, i, 1)).replace('.', ''));
+const monthsLabel = (e) => (e.months ?? []).map((x) => SHORT[Number(x.m) - 1]).join(', ');
+function drawPlanExtras() {
+  const list = state.extras.filter((e) => e.active !== false);
+  const y = new Date().getFullYear();
+  fill($('#plan-extras'), ...list.map((e) => {
+    const got = state.receipts.filter((r) => r.extra_id === e.id && r.month.startsWith(String(y))).reduce((s2, r) => s2 + Number(r.amount), 0);
+    return el('li', { onclick: () => openExtra(e) },
+      el('div', { class: 'item-main' },
+        el('div', { class: 'item-desc' }, e.name, el('span', { class: `pill ${e.kind === 'certain' ? 'down' : 'keep'}` }, e.kind === 'certain' ? 'certa' : 'variável')),
+        el('div', { class: 'item-meta' }, e.kind === 'certain' ? monthsLabel(e)
+          : got ? `Recebido em ${y}: ${fmt(got)} · não conta no plano` : `${monthsLabel(e) ? `${monthsLabel(e)} · ` : ''}quando entrar · não conta no plano`)),
+      el('div', { class: 'item-amount' }, e.kind === 'certain' ? fmt(e.annual_amount) : '—'));
+  }),
+  list.length ? null : el('li', { class: 'readonly' }, el('div', { class: 'item-meta' },
+    'Prémios, rendas… As certas contam no plano; as variáveis registam-se quando entram.')));
+}
+$('#plan-add-extra').addEventListener('click', () => openExtra());
+
+const extraForm = $('#extra-form');
+let extraKind = 'certain';
+let extraMonths = new Map(); // mês (1–12) → %
+function drawExtraKind() {
+  $('#extra-kind').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.kind === extraKind)));
+  const certain = extraKind === 'certain';
+  $('#extra-amount-field').hidden = !certain;
+  $('#extra-kind-hint').textContent = certain
+    ? 'Valor conhecido (ex.: no contrato). Conta no plano e, no fecho, no mês em que entra.'
+    : 'Não se sabe o valor nem se vem. Não conta no plano: regista-se o que entrou quando chegar.';
+  $('#extra-months-label').textContent = certain ? 'Meses em que entra e % de cada um' : 'Meses em que costuma entrar (para lembrar no fecho)';
+  $('#extra-receive').hidden = certain || !state.editingExtra;
+  drawExtraMonths();
+}
+$('#extra-kind').addEventListener('click', (ev) => {
+  const b = ev.target.closest('button[data-kind]'); if (!b) return;
+  extraKind = b.dataset.kind; drawExtraKind();
+});
+function drawExtraMonths() {
+  const certain = extraKind === 'certain';
+  fill($('#extra-months'), ...SHORT.map((name, i) => {
+    const m = i + 1; const on = extraMonths.has(m);
+    const cell = el('div', { class: `month-cell${on ? ' on' : ''}` },
+      el('button', { type: 'button', 'aria-pressed': String(on), onclick: () => {
+        if (on) extraMonths.delete(m); else extraMonths.set(m, '');
+        if (certain) spreadEven();
+        drawExtraMonths();
+      } }, cap(name)));
+    if (on && certain) {
+      const inp = el('input', { inputmode: 'decimal', value: String(extraMonths.get(m)).replace('.', ','), 'aria-label': `% em ${name}` });
+      inp.addEventListener('input', () => { extraMonths.set(m, inp.value); drawExtraSum(); });
+      cell.append(inp, el('span', { class: 'pct' }, '%'));
+    }
+    return cell;
+  }));
+  drawExtraSum();
+}
+/** Ao escolher meses, reparte 100% por igual (depois ajustam-se à mão). */
+function spreadEven() {
+  const n = extraMonths.size; if (!n) return;
+  const each = Math.floor((100 / n) * 100) / 100;
+  [...extraMonths.keys()].forEach((m, i) => extraMonths.set(m, String(i === n - 1 ? Math.round((100 - each * (n - 1)) * 100) / 100 : each)));
+}
+const pctSum = () => [...extraMonths.values()].reduce((s2, v) => s2 + (parseAmount(String(v)) || 0), 0);
+function drawExtraSum() {
+  const el2 = $('#extra-sum');
+  if (extraKind !== 'certain' || !extraMonths.size) { el2.textContent = ''; return; }
+  const sum = pctSum();
+  const amount = parseAmount(extraForm.elements.annual_amount.value) || 0;
+  const ok = Math.abs(sum - 100) < 0.05;
+  el2.className = `hint${ok ? '' : ' neg-text'}`;
+  el2.textContent = ok
+    ? `Soma 100%${amount ? ' · ' + [...extraMonths.entries()].sort((a, b) => a[0] - b[0])
+      .map(([m, v]) => `${SHORT[m - 1]}: ${fmt((amount * (parseAmount(String(v)) || 0)) / 100)}`).join(' · ') : ''}`
+    : `Soma ${String(Math.round(sum * 100) / 100).replace('.', ',')}% · tem de dar 100%`;
+}
+extraForm.elements.annual_amount.addEventListener('input', drawExtraSum);
+
+export function openExtra(e = null) {
+  state.editingExtra = e;
+  extraForm.reset();
+  $('#extra-error').textContent = '';
+  $('#extra-title').textContent = e ? e.name : 'Entrada extra';
+  extraKind = e?.kind ?? 'certain';
+  extraMonths = new Map((e?.months ?? []).map((x) => [Number(x.m), String(x.pct ?? '')]));
+  extraForm.elements.name.value = e?.name ?? '';
+  extraForm.elements.annual_amount.value = e && Number(e.annual_amount) ? amountToInput(e.annual_amount) : '';
+  $('#extra-delete').hidden = !e;
+  // registar o valor recebido: este mês e os 11 anteriores
+  const now = new Date();
+  fill(extraForm.elements.received_month, ...Array.from({ length: 12 }, (_, i) => {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    return el('option', { value: monthIso(d) }, cap(new Intl.DateTimeFormat('pt-PT', { month: 'long', year: 'numeric' }).format(d)));
+  }));
+  drawReceipts();
+  drawExtraKind();
+  if (!$('#extra-sheet').open) $('#extra-sheet').showModal();
+}
+function drawReceipts() {
+  const e = state.editingExtra;
+  const rows = e ? state.receipts.filter((r) => r.extra_id === e.id).sort((a, b) => b.month.localeCompare(a.month)) : [];
+  fill($('#extra-receipts'), ...rows.map((r) => el('li', { class: 'readonly' },
+    el('div', { class: 'item-main' }, el('div', { class: 'item-desc' },
+      cap(new Intl.DateTimeFormat('pt-PT', { month: 'long', year: 'numeric' }).format(new Date(`${r.month}T12:00:00`))))),
+    el('div', { class: 'item-amount' }, fmt(r.amount)),
+    el('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Apagar este registo', onclick: async () => {
+      const { error } = await sb.from('income_receipts').delete().eq('id', r.id);
+      if (error) { $('#extra-error').textContent = error.message; return; }
+      await refresh('plan'); drawReceipts(); drawPlanExtras();
+    } }, '×'))));
+}
+$('#extra-receive-btn').addEventListener('click', async () => {
+  const amount = parseAmount(extraForm.elements.received.value);
+  if (!(amount > 0)) { $('#extra-error').textContent = 'Valor recebido inválido.'; return; }
+  const { error } = await sb.from('income_receipts').insert({ group_id: casaId(), extra_id: state.editingExtra.id,
+    month: extraForm.elements.received_month.value, amount });
+  if (error) { $('#extra-error').textContent = `Não foi possível registar. ${error.message}`; return; }
+  extraForm.elements.received.value = '';
+  $('#extra-error').textContent = '';
+  await refresh('plan'); drawReceipts(); drawPlanExtras(); drawPlanSplit();
+});
+
+extraForm.addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const name = extraForm.elements.name.value.trim();
+  const certain = extraKind === 'certain';
+  const annual = certain ? parseAmount(extraForm.elements.annual_amount.value) : 0;
+  if (!name) { $('#extra-error').textContent = 'Dá um nome à entrada.'; return; }
+  if (certain && !(annual > 0)) { $('#extra-error').textContent = 'Indica o valor por ano.'; return; }
+  if (certain && !extraMonths.size) { $('#extra-error').textContent = 'Escolhe os meses em que entra.'; return; }
+  if (certain && Math.abs(pctSum() - 100) >= 0.05) { $('#extra-error').textContent = 'As percentagens têm de somar 100%.'; return; }
+  const months = [...extraMonths.entries()].sort((a, b) => a[0] - b[0])
+    .map(([m, v]) => ({ m, pct: certain ? parseAmount(String(v)) || 0 : null }));
+  const row = { group_id: casaId(), name, kind: extraKind, annual_amount: annual, months };
+  const { error } = state.editingExtra
+    ? await sb.from('income_extras').update(row).eq('id', state.editingExtra.id)
+    : await sb.from('income_extras').insert(row);
+  if (error) { $('#extra-error').textContent = `Não foi possível guardar. ${error.message}`; return; }
+  $('#extra-sheet').close();
+  await refresh('plan');
+  if ($('#plan-sheet').open) { drawPlanExtras(); drawPlanSplit(); }
+});
+$('#extra-delete').addEventListener('click', async () => {
+  const e = state.editingExtra;
+  if (!e || !confirm(`Apagar a entrada «${e.name}»? Os valores já registados ficam nos meses em que entraram.`)) return;
+  const { error } = await sb.from('income_extras').update({ active: false }).eq('id', e.id);
+  if (error) { $('#extra-error').textContent = error.message; return; }
+  $('#extra-sheet').close();
+  await refresh('plan');
+  if ($('#plan-sheet').open) { drawPlanExtras(); drawPlanSplit(); }
+});
+
+/** No fecho: entradas variáveis que costumam chegar nesse mês e ainda não foram registadas. */
+function pendingVariable(month) {
+  const m = Number(month.slice(5, 7));
+  return state.extras.filter((e) => e.active !== false && e.kind === 'variable'
+    && (e.months ?? []).some((x) => Number(x.m) === m)
+    && !state.receipts.some((r) => r.extra_id === e.id && r.month === month))
+    .map((e) => el('button', { type: 'button', class: 'close-extra', onclick: () => openExtra(e) },
+      el('span', {}, e.name), el('span', { class: 'pill keep' }, 'chegou? registar')));
+}
