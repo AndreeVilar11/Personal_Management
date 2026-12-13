@@ -366,7 +366,9 @@
         <label>Subsídio de férias<select name="holiday_month"></select></label>
         <label>Subsídio de Natal<select name="xmas_month"></select></label>
       </div>
-      <label>Extras por ano (€) <small>prémios, rendas… opcional</small><input name="income_extras" inputmode="decimal" placeholder="0,00" autocomplete="off" /></label>
+      <p class="field-label">Entradas extra <small>prémios, rendas…</small></p>
+      <ul class="list flat" id="plan-extras"></ul>
+      <button class="btn ghost small" type="button" id="plan-add-extra">+ Entrada extra</button>
       <label>Pessoal por mês, para cada um (€) <small>gastos sem dar contas</small><input name="personal_each" inputmode="decimal" placeholder="0,00" autocomplete="off" /></label>
       <label>Férias por ano (€) <small>soma das viagens (grupos)</small><input name="holidays_year" inputmode="decimal" placeholder="0,00" autocomplete="off" /></label>
       <div class="plan-split" id="plan-split"></div>
@@ -375,6 +377,38 @@
       <button class="btn ghost small" type="button" id="plan-add-irregular">+ Despesa irregular</button>
       <p class="error" id="plan-error" role="alert"></p>
       <div class="sheet-actions">
+        <button class="btn" type="button" data-close>Cancelar</button>
+        <button class="btn primary" type="submit">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- FOLHA: ENTRADA EXTRA -->
+  <dialog id="extra-sheet" class="sheet">
+    <form id="extra-form" method="dialog">
+      <h2 id="extra-title">Entrada extra</h2>
+      <label>Nome<input name="name" required placeholder="Prémio Sónia" autocomplete="off" /></label>
+      <div class="seg pick" id="extra-kind" role="group" aria-label="Tipo de entrada">
+        <button type="button" data-kind="certain" aria-pressed="true">Certa</button>
+        <button type="button" data-kind="variable" aria-pressed="false">Variável</button>
+      </div>
+      <p class="hint" id="extra-kind-hint"></p>
+      <label id="extra-amount-field">Valor por ano (€)<input name="annual_amount" inputmode="decimal" placeholder="0,00" autocomplete="off" /></label>
+      <p class="field-label" id="extra-months-label">Meses em que entra</p>
+      <div class="month-grid" id="extra-months"></div>
+      <p class="hint" id="extra-sum"></p>
+      <div id="extra-receive" hidden>
+        <p class="field-label">Registar o valor recebido</p>
+        <div class="receive-row">
+          <input name="received" inputmode="decimal" placeholder="0,00" autocomplete="off" aria-label="Valor recebido (€)" />
+          <select name="received_month" aria-label="Mês em que entrou"></select>
+          <button class="btn small" type="button" id="extra-receive-btn">Registar</button>
+        </div>
+        <ul class="list flat" id="extra-receipts"></ul>
+      </div>
+      <p class="error" id="extra-error" role="alert"></p>
+      <div class="sheet-actions">
+        <button class="btn danger" type="button" id="extra-delete" hidden>Apagar</button>
         <button class="btn" type="button" data-close>Cancelar</button>
         <button class="btn primary" type="submit">Guardar</button>
       </div>

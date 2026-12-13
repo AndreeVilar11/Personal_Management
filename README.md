@@ -408,3 +408,13 @@ Para atualizar: na raiz, envia `styles.css`, `sw.js` e `README.md`. Espera uns 3
 - A migração `supabase/migracao-017-meses-subsidios.sql` já foi aplicada diretamente no Supabase.
 
 Para atualizar: na raiz, envia `index.html`, `styles.css`, `sw.js` e `README.md`. Espera uns 3 minutos. Na pasta `js`, envia `base.js` e `orcamento.js`.
+
+## Versão 29 — entradas extra
+- No Plano, o campo «Extras por ano» dá lugar a uma lista de **Entradas extra**, como prémios ou rendas. Cada entrada tem um nome e é:
+  - **Certa:** valor anual conhecido, repartido pelos meses em que entra, com uma percentagem em cada um. Ao escolher os meses, a app reparte 100% por igual; depois ajustam à mão, e a app só deixa guardar quando a soma der 100%. Conta no plano e, no fecho do mês, entra no mês em que é paga.
+  - **Variável:** não conta no plano. Os meses em que costuma entrar servem para o fecho do mês lembrar «chegou? registar». Quando chega, regista-se o valor recebido na folha da entrada, e esse valor entra no fecho desse mês.
+- O fecho do mês mostra «Entraram X (com Y de entradas extra)».
+- A cópia de segurança semanal passa a levar também as entradas extra.
+- A migração `supabase/migracao-018-entradas-extra.sql` já foi aplicada diretamente no Supabase.
+
+Para atualizar: na raiz, envia `index.html`, `styles.css`, `sw.js` e `README.md`. Espera uns 3 minutos. Na pasta `js`, envia `base.js`, `dados.js` e `orcamento.js`.
