@@ -55,9 +55,9 @@ async function onSession(session) {
 
 // ---------- últimos dados guardados no telemóvel (para abrir instantâneo) ----------
 // Só se guarda a vista com que a app abre: grupo Casa, mês corrente. Ao sair da conta, apaga-se.
-const SNAP_V = 3; // v29: entradas extra
+const SNAP_V = 4; // v30: refeições
 const SNAP_KEYS = ['members', 'groups', 'expenses', 'settlements', 'recurring', 'categories', 'uncategorized',
-  'allBalances', 'balances', 'budgetRows', 'plan', 'monthSpend', 'extras', 'receipts', 'prevTotal', 'prevSameDay', 'home', 'lists', 'items', 'frequent', 'tasks',
+  'allBalances', 'balances', 'budgetRows', 'plan', 'monthSpend', 'extras', 'receipts', 'prevTotal', 'prevSameDay', 'home', 'lists', 'items', 'frequent', 'dishes', 'meals', 'tasks',
   'assets', 'snaps', 'series', 'goals', 'allocs', 'progress', 'history'];
 const snapKey = () => `snap:${state.user?.id}`;
 const thisMonth = () => { const d = new Date(); return isoDate(new Date(d.getFullYear(), d.getMonth(), 1)); };
@@ -257,7 +257,7 @@ function subscribe() {
   ['expenses', 'settlements', 'categories', 'budgets', 'recurring_expenses'].forEach((t) => on(t, 'finance'));
   ['budget_plan', 'income_extras', 'income_receipts'].forEach((t) => on(t, 'plan'));
   on('groups', 'groups');
-  ['shopping_items', 'shopping_lists'].forEach((t) => on(t, 'shopping'));
+  ['shopping_items', 'shopping_lists', 'dishes', 'meals'].forEach((t) => on(t, 'shopping'));
   ['assets', 'asset_snapshots', 'goals', 'goal_allocations'].forEach((t) => on(t, 'wealth'));
   on('tasks', 'tasks');
   channel.subscribe();

@@ -3,6 +3,7 @@ import { refresh } from './dados.js';
 import { closePickers, renderDrawer, setModule } from './navegacao.js';
 import { render } from './financas.js';
 import { categoryPicker, expCat, expForm, openExpense, setCatTouched } from './despesas.js';
+import { loadMeals, renderMeals } from './refeicoes.js';
 
 // ---------- compras ----------
 export const currentList = () => state.lists.find((l) => l.id === state.listId);
@@ -14,6 +15,7 @@ export async function loadShopping() {
     sb.from('shopping_lists').select('*').order('sort').order('name'),
     sb.from('shopping_items').select('*').is('cleared_at', null).order('created_at'),
     sb.from('shopping_frequent').select('*'),
+    loadMeals(),
   ]);
   state.lists = l.data ?? [];
   state.items = i.data ?? [];
@@ -24,6 +26,7 @@ document.querySelectorAll('[data-module]').forEach((b) => b.addEventListener('cl
 
 export function selectList(id) {
   state.listId = id; lsSet('listId', id);
+  state.shopView = 'list'; lsSet('shopView', 'list');
   state.module = 'shopping'; lsSet('module', 'shopping');
   closePickers();
   render();
@@ -59,7 +62,20 @@ function shopRow(i) {
     () => deleteWithUndo('shopping_items', i, `Apagaste «${i.name}»`, async () => { await loadShopping(); render(); }));
 }
 
+/** Compras tem duas vistas: a lista e as refeições da semana. */
+export function setShopView(v) {
+  state.shopView = v; lsSet('shopView', v);
+  state.module = 'shopping'; lsSet('module', 'shopping');
+  render();
+}
+document.querySelectorAll('#shop-view [data-view]').forEach((b) => b.addEventListener('click', () => setShopView(b.dataset.view)));
+
 export function renderShopping() {
+  const meals = state.shopView === 'meals';
+  document.querySelectorAll('#shop-view [data-view]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === state.shopView)));
+  $('#shop-list-view').hidden = meals;
+  $('#shop-meals-view').hidden = !meals;
+  if (meals) { $('#shop-finish').hidden = true; renderMeals(); return; }
   const { pending, cart } = listItems();
   fill($('#shop-pending'), ...pending.map(shopRow));
   $('#shop-empty').hidden = pending.length > 0;
@@ -230,6 +246,7 @@ listForm.addEventListener('submit', async (ev) => {
   $('#list-sheet').close();
   state.listId = res.data.id; lsSet('listId', res.data.id);
   state.module = 'shopping'; lsSet('module', 'shopping');
+  state.shopView = 'list'; lsSet('shopView', 'list');
   await loadShopping(); render();
 });
 $('#list-delete').addEventListener('click', async () => {

@@ -4,7 +4,8 @@ import { setModule } from './navegacao.js';
 import { render } from './financas.js';
 import { openExpense } from './despesas.js';
 import { budgetBar, expectedRatio, statusOf } from './orcamento.js';
-import { selectList } from './compras.js';
+import { selectList, setShopView } from './compras.js';
+import { todayMeals } from './refeicoes.js';
 import { assetsMissingThisMonth, fmt0, goalRow, openBalances, openGoal } from './patrimonio.js';
 import { myDueTasks, openTask, taskRow } from './tarefas.js';
 
@@ -105,6 +106,14 @@ export function renderHome() {
       onclick: (ev) => { ev.stopPropagation(); selectList(l.id); } }, `${l.name} · ${n}`))
       : [el('div', { class: 'sub' }, 'Nada por comprar')]));
 
+  // Refeições de hoje: só aparece depois de começarem a planear
+  const tm = todayMeals();
+  $('#home-meals').hidden = tm.length === 0 && state.dishes.length === 0;
+  tile($('#home-meals'), () => setShopView('meals'),
+    lab('shop', 'Refeições de hoje'),
+    ...(tm.length ? tm.map((m) => el('div', { class: 'meal-today' }, el('small', {}, m.label), el('span', {}, m.dish.name)))
+      : [el('div', { class: 'sub' }, 'Nada planeado · toca para planear')]));
+
   const goals = state.goals.slice(0, 3);
   const missing = assetsMissingThisMonth().length;
   $('#home-goals-block').hidden = goals.length === 0 && state.assets.length === 0;
@@ -133,6 +142,7 @@ $('#home-new-expense').addEventListener('click', async () => {
 $('#home-new-task').addEventListener('click', () => { setModule('tasks'); openTask(); });
 $('#home-new-item').addEventListener('click', () => {
   state.module = 'shopping'; lsSet('module', 'shopping');
+  state.shopView = 'list'; lsSet('shopView', 'list');
   render();
   $('#shop-input').focus();
 });

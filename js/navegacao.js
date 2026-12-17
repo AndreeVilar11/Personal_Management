@@ -67,7 +67,7 @@ export function renderDrawer() {
 }
 $('#group-title').addEventListener('click', () => {
   if (state.module === 'finance') { renderDrawer(); $('#group-sheet').showModal(); }
-  else if (state.module === 'shopping') { renderDrawer(); $('#list-pick-sheet').showModal(); }
+  else if (state.module === 'shopping' && state.shopView !== 'meals') { renderDrawer(); $('#list-pick-sheet').showModal(); }
 });
 // tocar fora de uma folha de escolha fecha-a
 document.querySelectorAll('dialog.picker').forEach((d) => d.addEventListener('click', (ev) => { if (ev.target === d) d.close(); }));

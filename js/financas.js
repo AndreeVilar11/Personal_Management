@@ -28,9 +28,10 @@ export function render() {
   $('#mod-shopping').hidden = !shop;
   $('#mod-home').hidden = !home;
   $('#mod-tasks').hidden = !tasks;
-  $('#topbar-action').hidden = !shop;
-  $('#topbar-spacer').hidden = shop;
-  $('#group-title').classList.toggle('nodrop', home || tasks);
+  const meals = shop && state.shopView === 'meals';
+  $('#topbar-action').hidden = !shop || meals;
+  $('#topbar-spacer').hidden = shop && !meals;
+  $('#group-title').classList.toggle('nodrop', home || tasks || meals);
   if (tasks) {
     setTitle('Tarefas');
     renderTasks();
@@ -44,7 +45,7 @@ export function render() {
     return;
   }
   if (shop) {
-    setTitle('Compras', currentList()?.name ?? 'Escolher lista');
+    setTitle('Compras', meals ? 'Refeições da semana' : currentList()?.name ?? 'Escolher lista');
     renderShopping();
     renderDrawer();
     return;

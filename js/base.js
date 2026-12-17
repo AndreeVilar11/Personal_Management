@@ -165,6 +165,8 @@ export const state = {
   module: 'home', // home | finance | shopping | tasks — a app abre sempre no Início
   home: { budgets: [], expenses: [] }, // dados da Casa no mês corrente (para o Início)
   lists: [], items: [], frequent: [],     // compras
+  shopView: lsGet('shopView') === 'meals' ? 'meals' : 'list', // Compras: lista | refeições
+  dishes: [], meals: [], mealWeek: null,  // refeições: pratos (com ingredientes), refeições à vista, semana à vista (null = esta)
   listId: lsGet('listId'),
   finishDismissed: new Set(),
   editingItem: null, editingList: null,
