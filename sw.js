@@ -1,9 +1,9 @@
 // Guarda a "casca" da app para abrir rápido; os dados vêm sempre do Supabase.
-const CACHE = 'personal-management-v49';
+const CACHE = 'personal-management-v50';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'config.js', 'manifest.webmanifest', 'icon.svg',
   'js/supabase-lib.js',
   ...['base', 'dados', 'aspeto', 'navegacao', 'financas', 'despesas', 'orcamento', 'compras', 'patrimonio', 'tarefas',
-    'inicio', 'notificacoes'].map((m) => `js/${m}.js`)];
+    'refeicoes', 'inicio', 'notificacoes'].map((m) => `js/${m}.js`)];
 
 // Instalar: guarda a versão nova inteira. Se já houver uma versão a correr, a nova fica à espera
 // até a pessoa tocar em "Atualizar" (a app mostra o aviso). Na primeira instalação entra logo.

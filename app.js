@@ -16,6 +16,7 @@ import './js/financas.js';
 import './js/despesas.js';
 import './js/orcamento.js';
 import './js/compras.js';
+import './js/refeicoes.js';
 import './js/patrimonio.js';
 import './js/tarefas.js';
 import './js/inicio.js';

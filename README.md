@@ -418,3 +418,15 @@ Para atualizar: na raiz, envia `index.html`, `styles.css`, `sw.js` e `README.md`
 - A migração `supabase/migracao-018-entradas-extra.sql` já foi aplicada diretamente no Supabase.
 
 Para atualizar: na raiz, envia `index.html`, `styles.css`, `sw.js` e `README.md`. Espera uns 3 minutos. Na pasta `js`, envia `base.js`, `dados.js` e `orcamento.js`.
+
+## Versão 30 — refeições da semana
+- Nas Compras, um seletor **Lista · Refeições** no topo. A barra de baixo continua com quatro módulos.
+- **Refeições** mostra a semana de segunda a domingo, com almoço e jantar em cada dia, e setas para mudar de semana. Hoje fica destacado e os dias que já passaram ficam esbatidos.
+- Tocar numa refeição abre a folha do prato: o nome (com sugestões dos pratos já feitos) e os ingredientes, só os nomes, sem quantidades. Os ingredientes ficam guardados com o prato: da próxima vez que escreverem o mesmo prato, vêm sozinhos. «Tirar» apaga a refeição desse dia, mas o prato continua guardado.
+- **O que falta comprar** junta os ingredientes da semana, de hoje em diante, sem repetidos e com os dias em que entram. Marca-se o que falta em casa e entra tudo de uma vez na lista escolhida (o Supermercado por omissão). O que já está por comprar aparece como «já na lista»; o que estava no carrinho volta para «por comprar».
+- No Início, o cartão **Refeições de hoje** mostra o almoço e o jantar de hoje. Só aparece depois de começarem a usar as refeições.
+- A cópia de segurança semanal passa a levar também os pratos e as refeições.
+- Migração `supabase/migracao-019-refeicoes.sql` (só acrescenta as tabelas `dishes` e `meals`).
+- Testes: `testes/e2e_refeicoes.py` (44 verificações), juntos ao `testes/correr.sh`.
+
+Para atualizar: na raiz, envia `index.html`, `styles.css`, `sw.js`, `app.js` e `README.md`. Espera uns 3 minutos. Na pasta `js`, envia `base.js`, `dados.js`, `financas.js`, `navegacao.js`, `compras.js`, `inicio.js` e `refeicoes.js` (este é novo).
